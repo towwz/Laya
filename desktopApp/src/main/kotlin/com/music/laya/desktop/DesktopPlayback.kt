@@ -189,7 +189,15 @@ data class DesktopStreamFormat(
  * whichever client minted the URL.
  */
 internal object DesktopStreamClient {
+    /**
+     * Whether [song] plays from ordinary YouTube (the fork's YouTube mode, or a row that came from
+     * youtube.com) rather than YouTube Music's player.
+     */
+    fun usesRegularYouTube(song: Song): Boolean =
+        song.isRegularYouTube || com.music.laya.data.settings.IosCustomization.playbackMode.value.usesRegularYouTube
+
     suspend fun resolve(song: Song, maxKbps: Int = Int.MAX_VALUE): Result<DesktopStream> = runCatching {
+        if (usesRegularYouTube(song) && song.localUri == null) return@runCatching regularYouTube(song, maxKbps)
         val url = withContext(Dispatchers.IO) {
             ceiling.set(maxKbps)
             try {
@@ -211,6 +219,24 @@ internal object DesktopStreamClient {
             // a window of it, and FFmpeg's own HTTP client asks for the whole thing.
             windowedReads = true,
         )
+    }
+
+    /** Public audio from www.youtube.com, as the iOS fork's YouTube mode plays it. */
+    private suspend fun regularYouTube(song: Song, maxKbps: Int): DesktopStream = withContext(Dispatchers.IO) {
+        val audio = DesktopRegularYouTube.resolve(song, lowQuality = maxKbps <= 96)
+        DesktopTrackLog.log("  youtube: resolved '${song.title}' through regular YouTube (${audio.kbps} kbps)")
+        DesktopStream(
+            url = audio.url,
+            format = DesktopStreamFormat(codec = audio.mime.substringAfter('/').substringBefore(';').lowercase(), kbps = audio.kbps),
+            headers = audio.headers,
+            sourceId = "youtube",
+            windowedReads = true,
+        )
+    }
+
+    /** The regular YouTube URL [url] for [song] failed: never hand it out again. */
+    fun discardRegular(song: Song, url: String) {
+        if (usesRegularYouTube(song)) DesktopRegularYouTube.discardAudio(song.videoId, url)
     }
 
     suspend fun resolveUrl(song: Song): Result<String> = resolve(song).map(DesktopStream::url)

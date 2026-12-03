@@ -55,6 +55,7 @@ object DesktopSearchClient {
 
     /** An album, playlist or artist song list, in the shape the desktop's collection page draws. */
     suspend fun browse(browseId: String, fallback: BrowseItem? = null): Result<DesktopCollection> =
+        if (isRegularCollection(browseId)) regularBrowse(browseId, fallback) else
         YtMusicRepository.browseSongs(browseId).map { page ->
             val header = page.header
             DesktopCollection(
@@ -76,7 +77,46 @@ object DesktopSearchClient {
         token: String,
         @Suppress("UNUSED_PARAMETER") artistFallback: String? = null,
     ): Result<Pair<List<Song>, String?>> =
+        if (token.startsWith(REGULAR_TOKEN)) regularMore(token) else
         YtMusicRepository.moreSongs(token).map { it.songs to it.continuation }
+
+    // ---- youtube.com collections (the fork's YouTube mode) ----
+
+    /** Continuations of youtube.com pages carry the collection they belong to: `ryt|<browseId>|<token>`. */
+    private const val REGULAR_TOKEN = "ryt|"
+
+    fun isRegularCollection(browseId: String) =
+        DesktopRegularYouTube.isAlbumPlaylist(browseId) || DesktopRegularYouTube.isLibraryPlaylist(browseId)
+
+    private suspend fun regularPage(browseId: String, next: String?) =
+        if (DesktopRegularYouTube.isAlbumPlaylist(browseId)) {
+            DesktopRegularYouTube.albumTracks(browseId, next)
+        } else if (browseId == DesktopRegularYouTube.LIKED_MUSIC) {
+            // The liked *music* list (VLLM), not every liked video.
+            DesktopRegularYouTube.accountMusicLikes(DesktopRegularYouTube.libraryAccount(), next)
+        } else {
+            DesktopRegularYouTube.accountPlaylistTracks(DesktopRegularYouTube.libraryAccount(), browseId, next, emptySet())
+        }
+
+    private suspend fun regularBrowse(browseId: String, fallback: BrowseItem?): Result<DesktopCollection> = runCatching {
+        val page = regularPage(browseId, null)
+        DesktopCollection(
+            browseId = browseId,
+            title = fallback?.title?.takeIf(String::isNotBlank)
+                ?: if (browseId == DesktopRegularYouTube.LIKED_MUSIC) DesktopStrings["liked_music", "Liked music"] else "YouTube",
+            subtitle = fallback?.subtitle.orEmpty(),
+            thumbnailUrl = fallback?.thumbnailUrl ?: page.songs.firstOrNull()?.thumbnailUrl,
+            type = if (DesktopRegularYouTube.isAlbumPlaylist(browseId)) BrowseType.ALBUM else BrowseType.PLAYLIST,
+            songs = page.songs,
+            continuation = page.next?.let { "$REGULAR_TOKEN$browseId|$it" },
+        )
+    }
+
+    private suspend fun regularMore(token: String): Result<Pair<List<Song>, String?>> = runCatching {
+        val (browseId, next) = token.removePrefix(REGULAR_TOKEN).split('|', limit = 2).let { it[0] to it[1] }
+        val page = regularPage(browseId, next)
+        page.songs to page.next?.let { "$REGULAR_TOKEN$browseId|$it" }
+    }
 
     suspend fun history(): Result<List<Song>> = YtMusicRepository.history()
 
@@ -84,7 +124,37 @@ object DesktopSearchClient {
 
     suspend fun trackLinks(videoId: String): Result<Song> = YtMusicRepository.trackLinks(videoId)
 
-    suspend fun library(): Result<LibraryPage> = YtMusicRepository.library()
+    /**
+     * The account's library. In YouTube mode it is read from youtube.com (liked music and playlists),
+     * as the iOS fork does; otherwise from YouTube Music, falling back to youtube.com when YouTube
+     * Music refuses (a region that blocks its API).
+     */
+    suspend fun library(): Result<LibraryPage> =
+        if (com.music.laya.data.settings.IosCustomization.playbackMode.value.usesRegularYouTube) {
+            regularLibrary()
+        } else {
+            YtMusicRepository.library().recoverCatching { failure ->
+                regularLibrary().getOrElse { throw failure }
+            }
+        }
+
+    private suspend fun regularLibrary(): Result<LibraryPage> = runCatching {
+        val account = DesktopRegularYouTube.libraryAccount()
+        val likes = DesktopRegularYouTube.accountMusicLikes(account, null)
+        val playlists = runCatching { DesktopRegularYouTube.accountPlaylists { } }.getOrDefault(emptyList())
+        val likedCard = com.music.laya.data.model.ShelfItem(
+            title = DesktopStrings["liked_music", "Liked music"],
+            subtitle = "YouTube",
+            thumbnailUrl = likes.songs.firstOrNull()?.thumbnailUrl,
+            videoId = null,
+            browseId = DesktopRegularYouTube.LIKED_MUSIC,
+        )
+        LibraryPage(
+            likedSongs = likes.songs.map { it.copy(isRegularYouTube = true) },
+            librarySongs = emptyList(),
+            shelves = listOf(com.music.laya.data.model.HomeShelf(YtMusicRepository.PLAYLISTS_SHELF, listOf(likedCard) + playlists)),
+        )
+    }
 
     /** Follows Liked Music's pages past the first, handing each page's ids over as it lands. */
     suspend fun syncLikedIds(firstToken: String, onIds: suspend (Set<String>) -> Unit) {
@@ -100,6 +170,25 @@ object DesktopSearchClient {
     suspend fun rate(videoId: String, status: LikeStatus): Result<Unit> = YtMusicRepository.rate(videoId, status)
 
     suspend fun artistPage(browseId: String): Result<ArtistPage> = YtMusicRepository.artistPage(browseId)
+
+    /**
+     * A youtube.com channel as an artist page (`youtube:artist:<channel id>`, the id may be empty):
+     * found from the playing track's own channel or by name, its uploads as the songs.
+     */
+    suspend fun regularArtistPage(browseId: String, name: String, playing: Song?): Result<ArtistPage> = runCatching {
+        val known = browseId.removePrefix(DesktopRegularYouTube.ARTIST_PREFIX).takeIf(String::isNotBlank)
+        val seed = playing ?: Song(videoId = "", title = "", artist = name, thumbnailUrl = null)
+        val artist = DesktopRegularYouTube.artist(seed, known, name)
+            ?: error(DesktopStrings["ryt_artist_missing", "Could not find this artist's YouTube channel"])
+        ArtistPage(
+            songs = artist.songs,
+            moreSongsBrowseId = null,
+            sections = emptyList(),
+            thumbnailUrl = artist.artwork,
+            name = name,
+            description = artist.description,
+        )
+    }
 
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): Result<Unit> =
         YtMusicRepository.setSubscribed(channelId, subscribed)

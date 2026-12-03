@@ -128,6 +128,7 @@ internal class DesktopCanvasDecoder(
             )
         }
         av_dict_set(options, "rw_timeout", "15000000", 0)
+        DesktopNetwork.applyToFfmpeg(options, url, windowed)
 
         val opened = if (windowed) {
             DesktopRangeIo(url, headers, VIDEO_WINDOW_BYTES).also { rangeIo = it }.context
@@ -410,7 +411,7 @@ internal class DesktopCanvasDecoder(
         /** Plenty for a sleeve, and a quarter of the pixels of the source. */
         const val MAX_EDGE = 540
 
-        private val http = java.net.http.HttpClient.newBuilder()
+        private val http = DesktopNetwork.javaHttpClient()
             .connectTimeout(java.time.Duration.ofSeconds(10))
             .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
             .build()

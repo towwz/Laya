@@ -10,3 +10,5 @@ actual fun ktorClient(config: HttpClientConfig<*>.() -> Unit): HttpClient = Http
     engine { preconfigured = Http.client }
     config()
 }
+
+actual fun catalogKtorClient(config: HttpClientConfig<*>.() -> Unit): HttpClient = ktorClient(config)

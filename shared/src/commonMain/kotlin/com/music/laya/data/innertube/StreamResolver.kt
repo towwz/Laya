@@ -41,6 +41,15 @@ object StreamResolver {
     @Volatile
     var maxKbps: () -> Int = { Int.MAX_VALUE }
 
+    /** The listener says their account has YouTube Premium and wants its ~256kbps Opus (#22); see [InnerTubeXResolver.extract]. */
+    @Volatile
+    var premiumAudio: () -> Boolean = { false }
+
+    /** Drops the remembered stream URLs, so the next play resolves afresh: for a setting that changes the pick. */
+    fun forgetResolved() {
+        recent.clear()
+    }
+
 
     private const val TAG = "Laya"
 
@@ -62,7 +71,9 @@ object StreamResolver {
         // A verdict, not a failure: asking again cannot change the answer, so
         // every caller after the first is told so without a request being sent.
         // See [rememberUnplayable] for why this is the fix for "stuck loading".
-        unplayableReason(videoId)?.let { throw PermanentlyUnplayableException(it) }
+        if (StreamPlatform.newPipeAvailable || !UploadedTracks.contains(videoId)) {
+            unplayableReason(videoId)?.let { throw PermanentlyUnplayableException(it) }
+        }
 
         val stream = coalescedResolve(videoId)
 
@@ -153,6 +164,11 @@ object StreamResolver {
      */
     fun onSessionChanged() {
         InnerTubeXResolver.onSessionChanged()
+        val pending = synchronized(inFlightLock) {
+            inFlight.values.toList().also { inFlight.clear() }
+        }
+        pending.forEach { it.cancel() }
+        recent.clear()
         unplayable.clear()
         UploadedTracks.clear()
     }
@@ -221,11 +237,13 @@ object StreamResolver {
 
     private suspend fun resolveUncached(videoId: String): Stream {
         val resolveStart = MonotonicClock.nowMs()
+        val privateUpload = UploadedTracks.contains(videoId) && !StreamPlatform.newPipeAvailable
         val stream = try {
             timed("$videoId InnerTubeX") {
                 innerTubeXStreamAllowingUploads(videoId, requireM4a = StreamPlatform.playbackRequiresM4a)
             }
                 ?: run {
+                    if (privateUpload) throw IOException("Could not play this upload from your YouTube Music library.")
                     TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
                     timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
                 }
@@ -269,7 +287,9 @@ object StreamResolver {
             // — ExoPlayer's, the service's, read-ahead's — are answered from
             // memory instead of each one asking InnerTubeX and extracting three
             // times against a refusal that is never going to soften.
-            permanentReason(e)?.let { reason ->
+            // A public player cannot make an availability verdict for a private upload.
+            if (privateUpload) throw e
+            (permanentReason(e) ?: refusedByYouTube(videoId))?.let { reason ->
                 rememberUnplayable(videoId, reason)
                 TrackLog.w(TAG, "$videoId is not playable: $reason; not asking again for 10 minutes")
                 throw PermanentlyUnplayableException(reason)
@@ -297,7 +317,7 @@ object StreamResolver {
         val skip = mutableSetOf<String>()
         repeat(INNERTUBEX_ATTEMPTS) { attempt ->
             val found = try {
-                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded)
+                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded, premiumAudio())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -330,7 +350,7 @@ object StreamResolver {
     private suspend fun askAsUpload(videoId: String, maxKbps: Int, requireM4a: Boolean): Stream? {
         TrackLog.d(TAG, "first stream for $videoId was refused; asking as an upload")
         val found = try {
-            InnerTubeXResolver.extract(videoId, maxKbps, emptySet(), requireM4a, uploaded = true)
+            InnerTubeXResolver.extract(videoId, maxKbps, emptySet(), requireM4a, uploaded = true, premium = premiumAudio())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -367,10 +387,18 @@ object StreamResolver {
         if (known) {
             innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = true, playRefusedUpload = true)
                 ?.let { return it }
+            if (!StreamPlatform.newPipeAvailable) return null
             TrackLog.w(TAG, "$videoId is marked as an upload but did not resolve as one; trying an ordinary ask")
             return innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = false, escalateToUpload = false)
         }
         return innerTubeXStream(videoId, maxKbps, requireM4a)
+    }
+
+    /** Checks a YouTube media URL obtained outside this resolver before handing it to the player. */
+    suspend fun probePlaybackUrl(
+        url: String, videoId: String, headers: Map<String, String>, allowProgressiveMp4: Boolean = false,
+    ): Boolean = withContext(ioDispatcher + TrackLog.about(videoId)) {
+        probe(url, headers, allowProgressiveMp4) == Probe.OK
     }
 
     /** The headers a media fetch for [url] must carry to match whoever minted it. */
@@ -613,7 +641,9 @@ object StreamResolver {
      * [PlayerClient.forStreamUrl] — so this tests the request that matters
      * rather than a more favourable version of it.
      */
-    private fun probe(url: String): Probe {
+    private fun probe(
+        url: String, sentHeaders: Map<String, String> = mediaHeadersFor(url), allowProgressiveMp4: Boolean = false,
+    ): Probe {
         val length = queryParam(url, "clen")?.toLongOrNull()
         val start = if (length != null && length > AUTH_BOUNDARY_BYTES + PROBE_READ_BYTES) AUTH_BOUNDARY_BYTES else 0L
         // A host with no range cap of its own reports Long.MAX_VALUE, which
@@ -626,7 +656,6 @@ object StreamResolver {
             length != null -> "bytes=$start-${length - 1}"
             else -> "bytes=$start-"
         }
-        val sentHeaders = mediaHeadersFor(url)
         // Same order as before: Range first, the media headers override it by name.
         return try {
             StreamPlatform.probeFetch(url, mapOf("Range" to range) + sentHeaders, PROBE_READ_BYTES) { code, contentType, hasBody ->
@@ -635,7 +664,8 @@ object StreamResolver {
                     code !in 200..299 && code != 416 -> Probe.UNREACHABLE
                     // A refusal dressed as a success: an error page, or the
                     // consent/captcha interstitial, rather than audio.
-                    contentType?.startsWith("audio/") != true -> Probe.REFUSED
+                    contentType?.startsWith("audio/") != true &&
+                        !(allowProgressiveMp4 && contentType?.substringBefore(';') == "video/mp4") -> Probe.REFUSED
                     // Headers can arrive long before a body that never does —
                     // exactly the shaping this whole path exists to sidestep.
                     // Insisting on the bytes is the point: a trickle that
@@ -704,6 +734,16 @@ object StreamResolver {
             ?: recent.entries.firstOrNull { it.value.url == url }?.key
             ?: return
         recent.remove(videoId)
+    }
+
+    /**
+     * A URL that broke without a refusal (it stalled until the player gave up) is not handed out again from
+     * [recent], so the retry resolves afresh instead of waiting out the same dead connection. Unlike
+     * [onPlaybackRefused] it benches no client: a stall says nothing about who minted the URL. A URL that is
+     * not in [recent] (any non-YouTube source) is left alone.
+     */
+    fun onPlaybackStalled(url: String) {
+        recent.entries.firstOrNull { it.value.url == url }?.key?.let { recent.remove(it) }
     }
 
     // ---- Failsafe -----------------------------------------------------------
@@ -804,6 +844,17 @@ object StreamResolver {
      * listener eventually sees, and "This video is age-restricted" is a
      * different thing to be told than `ERROR_CODE_IO_UNSPECIFIED`.
      */
+    /**
+     * YouTube's own reason when it refuses [videoId], asked once after every path failed (#45). Without it a refused
+     * track was a failure worth retrying: the player walked the clients again and again while the screen said it was
+     * upgrading quality. Null when YouTube says it plays, or does not answer: then it is a failure like any other.
+     */
+    private suspend fun refusedByYouTube(videoId: String): String? {
+        val answer = InnerTubeXResolver.playability(videoId) ?: return null
+        TrackLog.w(TAG, "YouTube on $videoId: ${answer.status}${answer.reason?.let { " ($it)" } ?: ""}")
+        return if (answer.refused) answer.reason ?: answer.status else null
+    }
+
     private fun permanentReason(e: Throwable): String? = when (e) {
         is PermanentlyUnplayableException -> e.message ?: "This track cannot be played"
         // ExoPlayer and the coroutine machinery both wrap freely, and the

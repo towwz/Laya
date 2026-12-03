@@ -834,6 +834,9 @@ object YtMusicRepository {
         else page.copy(owned = InnertubeParser.parsePlaylistOwned(response))
     }
 
+    /** Radio and personalized mixes can keep generating pages for playback. */
+    fun isRadioMix(browseId: String): Boolean = browseId.removePrefix("VL").startsWith("RD")
+
     /**
      * Joins an album's metadata page to its authoritative track listing.
      *
@@ -1102,8 +1105,9 @@ object YtMusicRepository {
     /**
      * All playlists in user library (including Liked Music and saved playlists).
      */
-    suspend fun libraryPlaylists(): Result<List<ShelfItem>> = call("libraryPlaylists") {
-        InnertubeParser.parseLibraryItems(Innertube.browse(LIBRARY_PLAYLISTS))
+    suspend fun libraryPlaylists(allPages: Boolean = false): Result<List<ShelfItem>> = call("libraryPlaylists") {
+        if (allPages) libraryItemsPaged(LIBRARY_PLAYLISTS)
+        else InnertubeParser.parseLibraryItems(Innertube.browse(LIBRARY_PLAYLISTS))
     }
 
     /** Creates a playlist, optionally seeded with [videoIds]; returns its id. */
@@ -1190,14 +1194,11 @@ object YtMusicRepository {
 
     /**
      * Artist page. The landing page only lists ~5 songs, so the linked
-     * "Top songs" playlist is fetched to fill the list out, and the other
-     * shelves' linked full lists are fetched in place of their first cards.
+     * "Top songs" playlist is fetched to fill the list out. Linked lists
+     * expand the other shelves when they preserve the landing page's scope.
      */
     suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val parsed = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
-        // No release shelves (Albums, Singles & EPs, Appears on: every card an MPRE… release): their full lists came
-        // back mostly other artists' records. Also takes the top-release card the pages pick from them.
-        val page = parsed.copy(sections = parsed.sections.filterNot { s -> s.items.all { it.browseId?.startsWith("MPRE") == true } })
+        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
         coroutineScope {
             val fullSongsDeferred = async {
                 page.moreSongsBrowseId?.let { playlistId ->
@@ -1207,18 +1208,14 @@ object YtMusicRepository {
             val shelvesDeferred = page.sections.map { shelf ->
                 async {
                     val moreBrowseId = shelf.moreBrowseId
-                    if (moreBrowseId != null) {
-                        val fullItems = runCatching {
-                            itemsPaged(moreBrowseId, shelf.moreParams)
-                        }.getOrNull()
-                        if (!fullItems.isNullOrEmpty()) {
-                            shelf.copy(items = fullItems)
-                        } else {
-                            shelf
-                        }
-                    } else {
-                        shelf
-                    }
+                    // A release grid can include records by unrelated artists. Keep the
+                    // albums and singles explicitly listed on this artist's landing page.
+                    val releasesOnly = shelf.items.all { it.browseId?.startsWith("MPRE") == true }
+                    if (moreBrowseId == null || releasesOnly) return@async shelf
+                    val fullItems = runCatching {
+                        itemsPaged(moreBrowseId, shelf.moreParams)
+                    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    if (fullItems.isNullOrEmpty()) shelf else shelf.copy(items = fullItems)
                 }
             }
             val fullSongs = fullSongsDeferred.await()

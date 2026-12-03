@@ -19,7 +19,33 @@ import kotlinx.coroutines.launch
 internal object DesktopLosslessReminders {
     private val jobs = mutableMapOf<String, MutableList<Job>>()
 
+    /** At most this often per provider (the iOS fork's EARLY_GAP_MS). */
+    private const val EARLY_GAP_MS = 10 * 60_000L
+    /** How often a long-running desktop session checks again: as if the app were opened again. */
+    private const val EARLY_ROUND_MS = 60 * 60_000L
+    private val lastEarly = mutableMapOf<String, Long>()
+
+    /**
+     * The iOS fork's early renewal: each time Laya opens (and every hour it stays open) a usable
+     * Tidal/Qobuz session is renewed, so it only lapses after a whole session's length unused.
+     */
+    private fun renewEarly(scope: CoroutineScope) {
+        val now = System.currentTimeMillis()
+        com.music.laya.data.sources.lossless.LosslessProvider.all.forEach { provider ->
+            if (provider.session.expiresAtMs.value == null) return@forEach
+            if (lastEarly[provider.id]?.let { now - it < EARLY_GAP_MS } == true) return@forEach
+            lastEarly[provider.id] = now
+            scope.launch { runCatching { provider.session.renewEarly() } }
+        }
+    }
+
     fun install(scope: CoroutineScope) {
+        scope.launch {
+            while (true) {
+                renewEarly(scope)
+                delay(EARLY_ROUND_MS)
+            }
+        }
         LosslessReminders.watch(
             scope,
             cancel = { provider -> jobs.remove(provider.id)?.forEach { it.cancel() } },

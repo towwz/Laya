@@ -127,7 +127,7 @@ internal class DesktopRangeStream(
         /** Comfortably inside what Google will serve. */
         const val DEFAULT_WINDOW = 512 * 1024
 
-        val client: HttpClient = HttpClient.newBuilder()
+        val client: HttpClient = DesktopNetwork.javaHttpClient()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(Duration.ofSeconds(15))
             .build()

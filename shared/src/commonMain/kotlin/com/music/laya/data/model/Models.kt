@@ -21,7 +21,7 @@ data class ArtistRef(
     val browseId: String? = null,
 )
 
-/** A playable YouTube Music track. */
+/** A playable track. */
 data class Song(
     val videoId: String,
     val title: String,
@@ -141,6 +141,8 @@ data class Song(
      * player looks for a track's music video, and not kept anywhere.
      */
     val videoType: String? = null,
+    /** This search result plays through ordinary YouTube on iOS. */
+    val isRegularYouTube: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY

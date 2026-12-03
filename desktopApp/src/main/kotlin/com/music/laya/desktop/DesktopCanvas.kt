@@ -213,7 +213,7 @@ internal fun isManifest(url: String): Boolean {
 /** The clip itself, on disk. */
 internal object DesktopCanvasCache {
 
-    private val client = HttpClient.newBuilder()
+    private val client = DesktopNetwork.javaHttpClient()
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()

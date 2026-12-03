@@ -3,6 +3,7 @@ package com.music.laya.data.sources
 import com.music.laya.data.TrackLog
 import com.music.laya.data.model.Song
 import com.music.laya.data.sources.lossless.LosslessProvider
+import com.music.laya.data.sources.lossless.LosslessStore
 import com.music.laya.data.sources.lossless.VerificationRequired
 import kotlinx.coroutines.CoroutineScope
 import com.music.laya.data.settings.AppSettings
@@ -54,7 +55,7 @@ class LosslessSource(
         val stream = try {
             provider.stream(trackId)
         } catch (e: VerificationRequired) {
-            TrackLog.w(TAG, "${provider.label}: verification expired; verify again on the Sources screen")
+            TrackLog.w(TAG, "${provider.label}: verification required; check the Sources screen")
             return null
         } ?: return null
         if (stream.transport != null && !SourceRegistry.host.acceptTransport(stream.url, stream.transport)) return null
@@ -96,7 +97,45 @@ class LosslessSource(
         private fun switchOffInRegistry(provider: LosslessProvider): Boolean {
             val on = SourceRegistry.configs.value.filter { it.kind == kindOf(provider) && it.enabled }
             on.forEach { SourceRegistry.setEnabled(it.id, false) }
+            // Remembered, so the app can offer the check again at its next start and switch them back on (#72).
+            if (on.isNotEmpty()) savePendingReverify(pendingReverify() + on.map { it.id })
             return on.isNotEmpty()
+        }
+
+        private const val REVERIFY_KEY = "lossless_reverify_pending"
+
+        /** Source rows a lost session switched off, to verify again and switch back on. */
+        fun pendingReverify(): Set<String> =
+            LosslessStore.read(REVERIFY_KEY)?.split(',')?.filter(String::isNotBlank)?.toSet().orEmpty()
+
+        private fun savePendingReverify(ids: Set<String>) {
+            LosslessStore.write(REVERIFY_KEY, ids.takeIf { it.isNotEmpty() }?.joinToString(","))
+        }
+
+        /**
+         * The next switched-off row to verify again, with its provider; null when none is waiting. A row whose
+         * provider is verified already (renewed meanwhile, or verified by hand) is switched back on here at once,
+         * and one that no longer exists is forgotten.
+         */
+        fun nextReverify(): Pair<LosslessProvider, String>? {
+            val pending = pendingReverify()
+            if (pending.isEmpty()) return null
+            val rows = SourceRegistry.configs.value.filter { it.id in pending && it.kind.isLossless }
+            savePendingReverify(rows.map { it.id }.toSet())
+            for (row in rows) {
+                val provider = providerFor(row.kind)
+                if (provider.session.verified.value) {
+                    SourceRegistry.setEnabled(row.id, true)
+                    savePendingReverify(pendingReverify() - row.id)
+                } else return provider to row.id
+            }
+            return null
+        }
+
+        /** The check for [configId] closed: switched back on when it verified, and not asked again either way. */
+        fun reverifyFinished(configId: String, verified: Boolean) {
+            if (verified) SourceRegistry.setEnabled(configId, true)
+            savePendingReverify(pendingReverify() - configId)
         }
 
         /** How often a held session's end date is compared with the clock. */

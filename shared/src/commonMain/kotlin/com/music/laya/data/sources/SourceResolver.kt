@@ -142,15 +142,19 @@ object SourceResolver {
         target: TrackMatcher.Target,
         pickedMix: String? = null,
         late: CompletableDeferred<SourceStream?>? = null,
+        allowYouTubeFallback: Boolean = true,
     ): SourceStream? {
         val request = requestForNow()
-        val active = SourceRegistry.activeForPlayback()
+        val active = SourceRegistry.activeForPlayback().filter { allowYouTubeFallback || it.kind != SourceKind.YOUTUBE }
         // A pin identifies where the row originally came from; it does not
         // override the source switch. Looking the instance up directly used to
         // reopen disabled JioSaavn/addon tracks already sitting in the queue.
         // Resolve the pin only from the enabled list so Off means off for both
         // newly matched tracks and source-backed rows queued earlier.
-        val pinned = active.firstOrNull { it.configId == configId }
+        // Not the pinned source when it failed this very track in the player lately (PlaybackFailures): the same
+        // file that would not download would be handed over again. The fallback below finds it elsewhere instead.
+        val skipped = PlaybackFailures.ruledOut(target)
+        val pinned = active.firstOrNull { it.configId == configId && it.configId !in skipped }
 
         // The upgrade path: with lossless asked for and the pinned source
         // unable to serve it, anything ranked above it that can is worth
@@ -201,9 +205,14 @@ object SourceResolver {
         // Opus is a lesser copy of a different upload, and the listener chose
         // this addon's precisely to not be hearing it — see [MIX_PARAM].
         val fallbacks = active.filterNot {
-            it.configId == configId || (pickedMix != null && it.kind == SourceKind.YOUTUBE)
+            it.configId == configId || it.configId in skipped || (pickedMix != null && it.kind == SourceKind.YOUTUBE)
         }
-        val (fallbackSource, stream) = bestAcross(fallbacks, target, request, late = late) ?: return null
+        // The other catalogues first, YouTube only if none has it: raced together, YouTube's quicker Opus could win
+        // over another source's FLAC of the same track.
+        val (catalogues, youtube) = fallbacks.partition { it.kind != SourceKind.YOUTUBE }
+        val (fallbackSource, stream) = bestAcross(catalogues, target, request, late = late)
+            ?: bestAcross(youtube, target, request).also { late?.complete(null) }
+            ?: return null
         TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
         return stream
     }
@@ -267,7 +276,9 @@ object SourceResolver {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
-        val (source, stream) = bestAcross(rankedAbove(youtube.configId, active), target, request, late = late)
+        // A source that failed this track in the player lately is not offered it again (PlaybackFailures).
+        val skipped = PlaybackFailures.ruledOut(target)
+        val (source, stream) = bestAcross(rankedAbove(youtube.configId, active).filter { it.configId !in skipped }, target, request, late = late)
             ?: return null
         // Says what was found, not what the caller will do with it. This
         // line used to read "substituted" unconditionally, including for
@@ -279,6 +290,28 @@ object SourceResolver {
                 " at ${stream.format.summary}" + if (stream.belowRequest) " (below request)" else "",
         )
         return stream
+    }
+
+    /**
+     * After a stream failed in the player: the same track from another enabled source ranked above YouTube, the user's
+     * order deciding, none of [failed] (config ids) asked again. Null when none has it, and YouTube is the next rung.
+     *
+     * A row picked from the Addons search is tied to its source, and its failure went straight to YouTube even with
+     * the track on Tidal; a Qobuz file that would not download, a track YouTube itself cannot play, left silence.
+     */
+    suspend fun otherSourceFor(
+        target: TrackMatcher.Target,
+        failed: Set<String>,
+        losslessSourcesOnly: Boolean = false,
+    ): Pair<MusicSource, SourceStream>? {
+        if (target.title.isBlank() || target.isVideo) return null
+        val active = SourceRegistry.activeForPlayback()
+        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE }
+        val candidates = (if (youtube != null) rankedAbove(youtube.configId, active) else active)
+            .filter { it.configId !in failed && it.configId !in PlaybackFailures.ruledOut(target) && it.kind != SourceKind.YOUTUBE }
+            .filter { !losslessSourcesOnly || it.kind.canServeLossless }
+        if (candidates.isEmpty()) return null
+        return bestAcross(candidates, target, requestForNow())
     }
 
     /**
@@ -534,8 +567,8 @@ object SourceResolver {
      *   stream already playing — which [worthSwapping] would reject anyway,
      *   but not before spending a search and a stream call on it. See the
      *   'isn't worth swapping ... off' log line this was written to stop.
-     * @param byHand an upgrade the listener asked for: matched as loosely as
-     *   the first play was (no two-second runtime, no shared artist), and any copy better than
+     * @param byHand an upgrade the listener asked for: uses the first play's
+     *   matching rules without the two-second runtime limit, and any copy better than
      *   what is playing is taken — the listener asked for it, so the
      *   seam-avoiding margin of [worthSwapping] doesn't apply.
      */
@@ -583,11 +616,7 @@ object SourceResolver {
             request,
             waitForAll = true,
             strictLength = !byHand,
-            // By hand, the first play's rules exactly: it never required a
-            // shared artist, and a catalogue crediting the composer where
-            // YouTube credits the singer ('Aaloshyo': Anupam Roy vs Surangana
-            // Bandyopadhyay) made every copy that first play had accepted
-            // fail here, so the upgrade found nothing, ever.
+            // A manual upgrade uses the same artist requirements as first play.
             requireSharedArtist = !byHand,
         ) { candidate, stream ->
             val better = if (byHand) {
@@ -704,6 +733,7 @@ object SourceResolver {
     suspend fun forDownload(
         target: TrackMatcher.Target,
         request: StreamRequest = requestForDownload(),
+        acceptSource: (SourceKind) -> Boolean = { true },
     ): SourceStream? = coroutineScope {
         if (target.title.isBlank()) return@coroutineScope null
         val wantsLossless = when (request) {
@@ -723,7 +753,7 @@ object SourceResolver {
         // has no business deciding that a file saved over Wi-Fi later is a
         // YouTube one. Minus any addon whose manifest says `allowDownloads: 0`:
         // that one plays, but the file comes from whoever is next in line.
-        val active = SourceRegistry.activeForDownload()
+        val active = SourceRegistry.activeForDownload().filter { acceptSource(it.kind) }
         // YouTube can be switched off, and a download still goes to it when
         // nothing here answers — the download path never consults this list. So
         // an absent YouTube means everything enabled outranks it, which is
@@ -1107,6 +1137,10 @@ object SourceResolver {
         strictLength: Boolean = false,
         requireSharedArtist: Boolean = false,
     ): SourceStream? {
+        // Covers can share both title and runtime. A lossless catalogue has to
+        // corroborate a known credit before its audio can replace the selected song.
+        val needsArtistMatch = requireSharedArtist ||
+            (source.kind.canServeLossless && TrackMatcher.artistNames(target.artist).isNotEmpty())
         for (query in TrackMatcher.queries(target)) {
             val candidates = attempt(source) {
                 source.search(
@@ -1120,7 +1154,7 @@ object SourceResolver {
                 )
             } ?: return null
             var matches = TrackMatcher.ranked(candidates, target)
-            if (requireSharedArtist) {
+            if (needsArtistMatch) {
                 matches = matches.filter { TrackMatcher.sharesArtist(target.artist, it.artist) }
             }
             // JioSaavn can return different audio under the same title and

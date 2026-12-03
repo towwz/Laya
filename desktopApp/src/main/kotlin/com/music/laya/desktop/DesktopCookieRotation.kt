@@ -1,7 +1,7 @@
 package com.music.laya.desktop
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -24,7 +24,7 @@ internal object DesktopCookieRotation {
     /** How often a running app rotates; browsers do it about this often. */
     const val INTERVAL_MS = 10 * 60_000L
 
-    private val client = HttpClient(CIO) { followRedirects = false }
+    private val client = HttpClient(OkHttp) { followRedirects = false }
 
     /**
      * [cookie] with whatever Google rotated merged in, or null when the rotation was refused or couldn't be

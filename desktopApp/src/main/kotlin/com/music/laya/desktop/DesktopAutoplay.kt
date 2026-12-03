@@ -63,6 +63,15 @@ internal object DesktopAutoplay {
         seedSong: Song,
         limit: Int = MAX_QUEUED_AUTOPLAY,
     ): Result<List<Song>> {
+        // YouTube mode (the fork's): youtube.com's own mix for the video that actually played.
+        if (DesktopStreamClient.usesRegularYouTube(seedSong)) {
+            val related = runCatching {
+                kotlinx.coroutines.withTimeout(8_000) { DesktopRegularYouTube.autoplay(seedSong) }
+            }.getOrElse { return Result.failure(it) }.map { it.copy(isRegularYouTube = true) }
+            DesktopTrackLog.log("autoplay: YouTube mix for '${seedSong.title}' offered ${related.size} tracks")
+            val extra = QueueBuilder.extend(existing, related, limit)
+            return Result.success(extra.map { it.copy(queueTier = QueueTier.AUTOPLAY, radioName = seedSong.radioName) })
+        }
         val seed = youtubeSeedFor(seedSong)
         if (seed == null) {
             DesktopTrackLog.log("autoplay: no YouTube match to seed a station on for '${seedSong.title}'")

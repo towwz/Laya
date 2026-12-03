@@ -66,7 +66,7 @@ kotlin {
             // Settings storage: SharedPreferences on Android, NSUserDefaults on iOS.
             api("com.russhwolf:multiplatform-settings:1.3.0")
             // YouTube stream resolution: InnerTubeX's client catalog and cipher tiers.
-            api("com.github.MetrolistGroup.innertubex:innertubex:v0.7.0")
+            api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
             // Common locks/atomics; the version coroutines already pulls in.
             implementation("org.jetbrains.kotlinx:atomicfu:0.26.0")
         }
@@ -79,6 +79,7 @@ kotlin {
         jvmTest.dependencies {
             implementation("com.russhwolf:multiplatform-settings-test:1.3.0")
             implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
+            implementation("com.squareup.okhttp3:okhttp-tls:5.3.2")
             implementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
         }
     }

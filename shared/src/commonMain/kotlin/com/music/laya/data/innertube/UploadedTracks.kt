@@ -17,6 +17,11 @@ object UploadedTracks {
 
     fun contains(videoId: String): Boolean = videoId in ids
 
+    /** Takes back a [mark] that turned out to be a guess: asked as an upload, [videoId] did not play. */
+    fun forget(videoId: String) {
+        ids.remove(videoId)
+    }
+
     /** Forgets everything — an account switch is a different private library. */
     fun clear() {
         ids.clear()

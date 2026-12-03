@@ -131,7 +131,9 @@ dependencies {
     )
 
     implementation("io.ktor:ktor-client-core:3.0.3")
-    implementation("io.ktor:ktor-client-cio:3.0.3")
+    // OkHttp, not CIO: OkHttp follows the process proxy selector, which is how the app VPN
+    // (DesktopNetwork) reaches every request. CIO would connect directly.
+    implementation("io.ktor:ktor-client-okhttp:3.0.3")
     implementation("io.ktor:ktor-client-content-negotiation:3.0.3")
     // Listen Together speaks over a WebSocket; the Discord gateway already uses the same engine.
     implementation("io.ktor:ktor-client-websockets:3.0.3")
@@ -162,8 +164,22 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+/**
+ * The app VPN's JVM settings (DesktopNetwork). On the command line, not only set in main: the JDK
+ * reads some of them once, when its HTTP client first loads, whoever loads it.
+ */
+val appVpnJvmProperties = mapOf(
+    "jdk.http.auth.tunneling.disabledSchemes" to "",
+    "jdk.http.auth.proxying.disabledSchemes" to "",
+    "com.sun.webkit.useHTTP2Loader" to "false",
+    "java.net.useSystemProxies" to "false",
+)
+
 tasks.withType<Test> {
     systemProperty("java.awt.headless", "true")
+    appVpnJvmProperties.forEach { (key, value) -> systemProperty(key, value) }
+    // Network-dependent tests (DesktopRegularYouTubeLiveTest) run only when asked for.
+    systemProperty("laya.liveTests", providers.gradleProperty("laya.liveTests").getOrElse("false"))
 }
 
 kotlin {
@@ -445,6 +461,55 @@ val buildSpeechNative by tasks.registering {
 }
 
 /**
+ * The app-only WireGuard engine (WireGuard/: wireguard-go on a userspace stack, a loopback proxy for
+ * this process), as libytmuwg.dylib for DesktopWireGuard. macOS only. Needs Go; a build without it
+ * has no app VPN, and `-PrequireWireGuard=true` (CI) turns that into a failure.
+ */
+val wireguardNativeDir = layout.buildDirectory.dir("native-wireguard/$targetOs")
+
+/** Go from PATH, or where Homebrew and the official installer put it (a Gradle daemon's PATH is often bare). */
+fun goBinary(): File? = findOnPath("go") ?: listOfNotNull(
+    System.getenv("GOROOT")?.let { "$it/bin/go" },
+    "/opt/homebrew/bin/go",
+    "/usr/local/go/bin/go",
+    "/usr/local/bin/go",
+).map(::File).firstOrNull { it.isFile && it.canExecute() }
+
+val buildWireGuardNative by tasks.registering {
+    val outputDir = wireguardNativeDir.get().asFile
+    val source = rootProject.file("WireGuard")
+    val required = providers.gradleProperty("requireWireGuard").map { it.toBoolean() }.getOrElse(false)
+    inputs.files(fileTree(source) { include("*.go", "go.mod", "go.sum") })
+    inputs.property("target", "$targetOs-$isArm64")
+    outputs.dir(outputDir)
+    onlyIf {
+        targetOs == "macos" && (goBinary() != null).also {
+            if (!it) {
+                check(!required) { "Go is required to build the WireGuard engine" }
+                logger.lifecycle("go not found — this macOS build will have no app VPN.")
+            }
+        }
+    }
+    doLast {
+        outputDir.mkdirs()
+        providers.exec {
+            workingDir = source
+            environment("CGO_ENABLED", "1")
+            environment("GOOS", "darwin")
+            environment("GOARCH", if (isArm64) "arm64" else "amd64")
+            environment("MACOSX_DEPLOYMENT_TARGET", "11.0")
+            environment("GOFLAGS", "-mod=readonly")
+            commandLine(
+                goBinary()!!.absolutePath, "build", "-trimpath", "-buildvcs=false",
+                "-ldflags=-s -w", "-buildmode=c-shared",
+                "-o", File(outputDir, "libytmuwg.dylib").absolutePath, ".",
+            )
+        }.result.get().assertNormalExitValue()
+        File(outputDir, "libytmuwg.h").delete()
+    }
+}
+
+/**
  * Linux voice search, which has no system recognizer: Vosk, streaming words as they're heard.
  * Only the Linux libvosk.so is taken from Vosk's jar (which carries every OS's), plus its small
  * Indian-English model; other languages download in the app when the user picks them. Fetched at build time, checked against the
@@ -488,9 +553,13 @@ val prepareVosk by tasks.registering {
 }
 
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, prepareVosk)
+    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, buildWireGuardNative, prepareVosk)
     from(speechNativeDir) {
         include("*.dylib", "laya_speech.dll")
+        into("native")
+    }
+    from(wireguardNativeDir) {
+        include("libytmuwg.dylib")
         into("native")
     }
     // Linux only: a Mac or Windows build must not pick up a Linux run's leftovers in build/.
@@ -646,6 +715,7 @@ compose.desktop {
         jvmArgs("-Xmx512m")
         jvmArgs("-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=20000", "-XX:G1PeriodicGCSystemLoadThreshold=0")
         jvmArgs("-Dlaya.version=$appVersion")
+        appVpnJvmProperties.forEach { (key, value) -> jvmArgs("-D$key=$value") }
         if (desktopModuleIndexUrl.isNotBlank()) {
             jvmArgs("-Dlaya.module.index=$desktopModuleIndexUrl")
         }

@@ -7,6 +7,8 @@ import com.music.laya.playback.EqualizerPreset
 import com.music.laya.playback.ReverbSettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 
 /**
@@ -77,6 +79,8 @@ enum class EqualizerMode {
     /** Seven sliders and a preset list. */
     MANUAL,
 }
+
+enum class LyricsDisplayMode { Original, Romanized, Translated }
 
 /** Stable persisted ordering for each on-device music library. */
 enum class LocalMusicSort {
@@ -207,6 +211,14 @@ object AppSettings {
      * second is recoverable by the person it happens to.
      */
     val wifiOnlyDownloads = MutableStateFlow(true)
+
+    /**
+     * The listener's word that their YouTube account has Premium, and that YouTube playback should take the
+     * signed-in route to Premium's ~256kbps Opus (itag 774) instead of the anonymous 160kbps (251) (#22). Off by
+     * default and asked rather than detected: nothing InnerTubeX exposes confirms the entitlement, and claiming it
+     * without Premium only costs that account the faster anonymous route. Android only; iOS plays M4A.
+     */
+    val youtubePremiumAudio = MutableStateFlow(false)
 
     /**
      * Keep ordinary downloads in Music/Laya where other music apps can see
@@ -492,6 +504,10 @@ object AppSettings {
      */
     val translationLanguage = MutableStateFlow("")
 
+    /** Null disables carryover. The switch is saved, and the selected mode lasts for the session. */
+    private val _retainedLyricsMode = MutableStateFlow<LyricsDisplayMode?>(null)
+    val retainedLyricsMode = _retainedLyricsMode.asStateFlow()
+
     /**
      * Plays a looping video behind the cover art on the player when one is
      * published for the track — Spotify's Canvas, Apple's motion artwork.
@@ -721,6 +737,10 @@ object AppSettings {
     val splashScreen = MutableStateFlow(true)
     /** Whether the Artists page sits below the Speed Dial. */
     val homeArtistDial = MutableStateFlow(true)
+    /** Whether a lossless source a lost session switched off is offered its check again when the app starts (#72). */
+    val losslessAutoReverify = MutableStateFlow(true)
+    /** Whether Home's first feed shelf draws its cards large (the full-bleed hero row) rather than as ordinary cards. */
+    val homeLeadHero = MutableStateFlow(true)
     /** Whether the Speed Dial carries the dice tile that plays something at random. */
     val homeLuckyTile = MutableStateFlow(true)
     /** What fills the Speed Dial after the pins. */
@@ -900,6 +920,8 @@ object AppSettings {
      */
     fun init(settings: Settings, host: AppSettingsHost) {
         prefs = Prefs(settings)
+        HomeLayoutPreferences.install(settings)
+        com.music.laya.data.sources.PlaybackFailures.install(settings)
         this.host = host
         readAll()
     }
@@ -921,6 +943,7 @@ object AppSettings {
     }
 
     private fun readAll() {
+        HomeLayoutPreferences.reload()
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -931,6 +954,7 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
+        youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
@@ -1005,6 +1029,9 @@ object AppSettings {
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
+        _retainedLyricsMode.value = if (prefs.getBoolean(KEY_RETAIN_LYRICS_MODE, false)) {
+            _retainedLyricsMode.value ?: LyricsDisplayMode.Original
+        } else null
         if (highPerformanceMode.value) {
             reduceAnimation.value = false
             reduceDynamicBlur.value = false
@@ -1088,6 +1115,8 @@ object AppSettings {
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         splashScreen.value = prefs.getBoolean(KEY_SPLASH_SCREEN, true)
         homeArtistDial.value = prefs.getBoolean(KEY_HOME_ARTIST_DIAL, true)
+        homeLeadHero.value = prefs.getBoolean(KEY_HOME_LEAD_HERO, true)
+        losslessAutoReverify.value = prefs.getBoolean(KEY_LOSSLESS_AUTO_REVERIFY, true)
         homeLuckyTile.value = prefs.getBoolean(KEY_HOME_LUCKY_TILE, true)
         homeDialSource.value = HomeDialSource.entries.firstOrNull { it.name == prefs.getString(KEY_HOME_DIAL_SOURCE, null) }
             ?: HomeDialSource.YOUTUBE
@@ -1222,6 +1251,13 @@ object AppSettings {
     fun setDownloadQuality(value: DownloadQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
+    }
+
+    fun setYoutubePremiumAudio(value: Boolean) {
+        youtubePremiumAudio.value = value
+        prefs.edit().putBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, value).apply()
+        // Remembered URLs were picked under the old route; the next play asks again.
+        com.music.laya.data.innertube.StreamResolver.forgetResolved()
     }
 
     fun setWifiOnlyDownloads(value: Boolean) {
@@ -1522,6 +1558,15 @@ object AppSettings {
     fun setTranslationLanguage(value: String) {
         translationLanguage.value = value
         prefs.edit().putString(KEY_TRANSLATION_LANGUAGE, value).apply()
+    }
+
+    fun setRetainLyricsMode(enabled: Boolean) {
+        _retainedLyricsMode.update { if (enabled) it ?: LyricsDisplayMode.Original else null }
+        prefs.edit().putBoolean(KEY_RETAIN_LYRICS_MODE, enabled).apply()
+    }
+
+    fun retainLyricsMode(mode: LyricsDisplayMode) {
+        _retainedLyricsMode.update { if (it != null) mode else null }
     }
 
     fun setSyncedLyrics(value: Boolean) {
@@ -2073,6 +2118,8 @@ object AppSettings {
     fun setDirectSourceStream(value: Boolean) { directSourceStream.value = value; prefs.edit().putBoolean(KEY_DIRECT_SOURCE_STREAM, value).apply() }
     fun setHomeSpeedDial(value: Boolean) { homeSpeedDial.value = value; prefs.edit().putBoolean(KEY_HOME_SPEED_DIAL, value).apply() }
     fun setHomeArtistDial(value: Boolean) { homeArtistDial.value = value; prefs.edit().putBoolean(KEY_HOME_ARTIST_DIAL, value).apply() }
+    fun setLosslessAutoReverify(value: Boolean) { losslessAutoReverify.value = value; prefs.edit().putBoolean(KEY_LOSSLESS_AUTO_REVERIFY, value).apply() }
+    fun setHomeLeadHero(value: Boolean) { homeLeadHero.value = value; prefs.edit().putBoolean(KEY_HOME_LEAD_HERO, value).apply() }
     fun setHomeLuckyTile(value: Boolean) { homeLuckyTile.value = value; prefs.edit().putBoolean(KEY_HOME_LUCKY_TILE, value).apply() }
     fun setHomeDialSource(value: HomeDialSource) { homeDialSource.value = value; prefs.edit().putString(KEY_HOME_DIAL_SOURCE, value.name).apply() }
     fun setHomeDialRows(value: Int) {
@@ -2221,6 +2268,7 @@ object AppSettings {
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
+    private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_LOSSLESS = "lossless_audio"
     private const val KEY_CROSSFADE = "crossfade_seconds"
@@ -2278,6 +2326,7 @@ object AppSettings {
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
+    private const val KEY_RETAIN_LYRICS_MODE = "retain_lyrics_mode"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"
@@ -2316,6 +2365,8 @@ object AppSettings {
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SPLASH_SCREEN = "splash_screen"
     private const val KEY_HOME_ARTIST_DIAL = "home_artist_dial"
+    private const val KEY_HOME_LEAD_HERO = "home_lead_hero"
+    private const val KEY_LOSSLESS_AUTO_REVERIFY = "lossless_auto_reverify"
     private const val KEY_HOME_LUCKY_TILE = "home_lucky_tile"
     private const val KEY_HOME_DIAL_SOURCE = "home_dial_source"
     private const val KEY_HOME_DIAL_ROWS = "home_dial_rows"

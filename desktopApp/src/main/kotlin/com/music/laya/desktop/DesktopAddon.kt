@@ -4,7 +4,7 @@ import com.music.laya.data.model.SearchFilter
 import com.music.laya.data.model.SearchResult
 import com.music.laya.data.model.Song
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -479,7 +479,7 @@ internal class DesktopAddonClient(rawBaseUrl: String, userAgent: String = "") {
         }
 
         /** A ceiling on the whole call: the spec asks addons to answer in seconds, not minutes. */
-        private val http = HttpClient(CIO) {
+        private val http = HttpClient(OkHttp) {
             install(HttpTimeout) { requestTimeoutMillis = CALL_TIMEOUT_MS }
         }
 
@@ -935,7 +935,7 @@ internal object DesktopSourceFormats {
         }
     }
 
-    private val http = HttpClient(CIO) {
+    private val http = HttpClient(OkHttp) {
         install(HttpTimeout) { requestTimeoutMillis = DesktopAddonClient.CALL_TIMEOUT_MS }
     }
 }

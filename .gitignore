@@ -64,3 +64,11 @@ iosApp/Vendor/*
 
 # graphify (local knowledge graph, rebuild with `graphify update .`)
 graphify-out/
+
+# WireGuard profiles and keys: never committed (the app keeps them in the macOS keychain).
+*.conf
+*.wg
+*wireguard*.txt
+*.key
+*privatekey*
+WireGuard/build/

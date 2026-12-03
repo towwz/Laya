@@ -580,9 +580,9 @@ internal object DesktopSourceRegistry {
                 } ?: emptyList()
             }
         }.map { it.await() }
-        buildList {
-            for (i in 0 until (perSource.maxOfOrNull { it.size } ?: 0)) perSource.forEach { rows -> rows.getOrNull(i)?.let(::add) }
-        }
+        // Interleaved in source order, the same recording listed once (the fork's CatalogueResults):
+        // with Tidal and Qobuz both on, each track used to come up twice.
+        com.music.laya.data.sources.CatalogueResults.merge(perSource)
     }
 
     /** Whether the Addons tab has anything to ask. */

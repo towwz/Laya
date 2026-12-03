@@ -3,7 +3,7 @@ package com.music.laya.desktop
 import com.music.laya.data.model.Song
 import com.music.laya.data.model.durationMillis
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -46,7 +46,7 @@ object DesktopScrobbling {
     private const val LAST_FM_ENDPOINT = "https://ws.audioscrobbler.com/2.0/"
     private const val LISTENBRAINZ_ENDPOINT = "https://api.listenbrainz.org/1/submit-listens"
 
-    private val client = HttpClient(CIO) {
+    private val client = HttpClient(OkHttp) {
         install(ContentNegotiation) { json(LAST_FM_JSON) }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

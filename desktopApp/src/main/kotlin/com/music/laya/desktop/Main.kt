@@ -31,6 +31,10 @@ import okio.Path.Companion.toOkioPath
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
+    // First, before anything can open a connection, resolve a name or load JavaFX: the app VPN's
+    // routing, DNS gate and proxy login (DesktopNetwork). With the VPN on, nothing leaves directly.
+    DesktopNetwork.install()
+    DesktopWireGuard.startIfEnabled()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     DesktopLossless.install()
@@ -39,7 +43,16 @@ fun main() {
     // a store their setters threw. A node of their own, apart from the desktop's other preferences.
     // A properties file, not java.util.prefs: Preferences refuses values over 8 KB, and the
     // saved Home dial is longer than that.
-    com.music.laya.data.settings.AppSettings.init(desktopAppSettingsStore(), com.music.laya.data.settings.AppSettingsHost())
+    // One store for both: two over the same file would each write back only their own keys.
+    val appStore = desktopAppSettingsStore()
+    com.music.laya.data.settings.AppSettings.init(appStore, com.music.laya.data.settings.AppSettingsHost())
+    // The iOS fork's player customizations (YouTube mode, hidden buttons, lyric fonts, liked downloads…),
+    // kept under their own keys in the same store.
+    com.music.laya.data.settings.IosCustomization.install(
+        settings = appStore,
+        defaultLanguage = if (java.util.Locale.getDefault().language == "ko") "ko" else "en",
+        keyPrefix = "desktop_",
+    )
     // The player is the phone's, from the shared UI module; this is what it reads underneath.
     PlayerPlatform.install(DesktopPlayerHost)
     com.music.laya.ui.AppUi.install(DesktopAppUiHost)
@@ -70,6 +83,12 @@ fun main() {
         filesDir = DesktopMediaCache.directory.toOkioPath(),
         store = DesktopInnerTubeXStore,
         poTokenProvider = PoTokenGenerator(
+            createMinter = { DesktopPoTokenWebView.getNewPoTokenGenerator() },
+            available = { DesktopPoTokenWebView.available },
+        ).asTokenProvider(),
+        // The fork's private-upload playback: a separate BotGuard identity for the account's own
+        // YouTube Music uploads, so upload tokens never mix with the catalog's.
+        uploadPoTokenProvider = PoTokenGenerator(
             createMinter = { DesktopPoTokenWebView.getNewPoTokenGenerator() },
             available = { DesktopPoTokenWebView.available },
         ).asTokenProvider(),

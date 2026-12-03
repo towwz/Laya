@@ -1,7 +1,7 @@
 package com.music.laya.desktop
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -41,7 +41,7 @@ internal object DesktopUpdateChecker {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val http = HttpClient(CIO) {
+    private val http = HttpClient(OkHttp) {
         install(HttpTimeout) {
             requestTimeoutMillis = 15_000
             connectTimeoutMillis = 10_000

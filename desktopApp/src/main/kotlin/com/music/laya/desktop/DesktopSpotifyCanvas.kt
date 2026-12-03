@@ -69,7 +69,7 @@ internal object DesktopSpotifyCanvas {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val CANVAS_URL_REGEX = Regex("""https://[^"'\s\x00-\x1F]+\.cnvs\.mp4""")
 
-    private val http: HttpClient = HttpClient.newBuilder()
+    private val http: HttpClient = DesktopNetwork.javaHttpClient()
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
@@ -637,7 +637,7 @@ internal object DesktopSpotifyToken {
             }
         }
         val body = runCatching {
-            val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+            val client = DesktopNetwork.javaHttpClient().connectTimeout(Duration.ofSeconds(10)).build()
             val response = client.send(
                 HttpRequest.newBuilder(URI.create("https://clienttoken.spotify.com/v1/clienttoken"))
                     .timeout(Duration.ofSeconds(15))

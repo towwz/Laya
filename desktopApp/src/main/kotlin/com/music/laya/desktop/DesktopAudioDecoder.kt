@@ -163,6 +163,9 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         if (transport != null && !url.contains("://")) {
             av_dict_set(options, "protocol_whitelist", "file,http,https,tcp,tls,crypto,data", 0)
         }
+        // App VPN: FFmpeg's own sockets go through the engine's CONNECT proxy (HLS/DASH segments
+        // inherit http_proxy), or to the blocked port while it is down; never directly.
+        DesktopNetwork.applyToFfmpeg(options, url, windowed)
 
         val opened = if (windowed) windowedContext(url, headers) else AVFormatContext(null)
         // The code matters.

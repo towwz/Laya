@@ -1,0 +1,76 @@
+name: macOS arm64 DMG (app VPN port)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-port-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-dmg:
+    runs-on: macos-15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: No WireGuard profiles or keys in the repository
+      run: bash scripts/check-no-wireguard-secrets.sh
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: gradle
+
+    - name: Set up Go (WireGuard engine)
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: WireGuard/go.mod
+        cache-dependency-path: WireGuard/go.sum
+
+    - name: Confirm an arm64 runner
+      run: test "$(uname -m)" = arm64
+
+    - name: Work out the version
+      id: version
+      run: |
+        version=$(sed -n 's/.*extra\["layaVersionName"\] = "\(.*\)".*/\1/p' build.gradle.kts | head -1)
+        echo "value=$version" >> "$GITHUB_OUTPUT"
+        echo "Building $version"
+
+    - name: WireGuard engine tests
+      working-directory: WireGuard
+      run: go test ./...
+
+    - name: Desktop tests (app VPN tunnel and leak checks included)
+      run: |
+        chmod +x gradlew
+        ./gradlew :desktopApp:test -PrequireWireGuard=true -Playa.version=${{ steps.version.outputs.value }}
+
+    - name: Build DMG
+      run: ./gradlew :desktopApp:packageDmg -PrequireWireGuard=true -Playa.version=${{ steps.version.outputs.value }}
+
+    - name: Check the app bundle
+      run: |
+        app=$(find desktopApp/build/compose/binaries/main/app -maxdepth 1 -name '*.app' | head -1)
+        test -n "$app"
+        # The engine must be inside, for arm64.
+        for j in "$app"/Contents/app/*.jar; do
+          if unzip -Z1 "$j" | grep -qx 'native/libytmuwg.dylib'; then
+            unzip -p "$j" native/libytmuwg.dylib > "$RUNNER_TEMP/libytmuwg.dylib"
+          fi
+        done
+        file "$RUNNER_TEMP/libytmuwg.dylib" | grep -q arm64
+        bash scripts/check-no-wireguard-secrets.sh "$app"
+
+    - name: Upload DMG
+      uses: actions/upload-artifact@v4
+      with:
+        name: laya-macos-arm64-dmg
+        path: desktopApp/build/compose/binaries/main/dmg/*.dmg
+        if-no-files-found: error

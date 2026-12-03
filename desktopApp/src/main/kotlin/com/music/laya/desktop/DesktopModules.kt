@@ -99,7 +99,7 @@ private object DesktopModuleHttp {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
-    private val client = HttpClient.newBuilder()
+    private val client = DesktopNetwork.javaHttpClient()
         .connectTimeout(Duration.ofSeconds(20))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()

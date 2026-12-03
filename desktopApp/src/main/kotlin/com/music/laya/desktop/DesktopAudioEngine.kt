@@ -340,6 +340,8 @@ class DesktopPlaybackEngine(
      * A source that cannot actually be decoded is struck off and the track asked for again, once.
      */
     private fun retryAfterFailure(song: Song, playWhenReady: Boolean, stream: DesktopStream, failure: Throwable) {
+        // A regular YouTube address that failed is never handed out again from its cache.
+        DesktopStreamClient.discardRegular(song, stream.url)
         if (retryingSongId != song.videoId) {
             retryingSongId = song.videoId
             DesktopTrackLog.log("could not decode '${song.title}' from ${DesktopMusicSources.sourceNameFor(stream)}: ${failure.message}")

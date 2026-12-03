@@ -188,7 +188,7 @@ internal object DesktopUpdater {
     }
 
     // GitHub's asset links redirect to its storage host.
-    private val http: HttpClient = HttpClient.newBuilder()
+    private val http: HttpClient = DesktopNetwork.javaHttpClient()
         .followRedirects(HttpClient.Redirect.NORMAL)
         .connectTimeout(Duration.ofSeconds(15))
         .build()

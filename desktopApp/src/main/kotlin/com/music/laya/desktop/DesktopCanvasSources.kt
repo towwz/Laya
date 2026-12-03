@@ -69,7 +69,7 @@ internal const val CANVAS_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
-private val canvasClient: HttpClient = HttpClient.newBuilder()
+private val canvasClient: HttpClient = DesktopNetwork.javaHttpClient()
     .connectTimeout(Duration.ofSeconds(10))
     .followRedirects(HttpClient.Redirect.NORMAL)
     .build()

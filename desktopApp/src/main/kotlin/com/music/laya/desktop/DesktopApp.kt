@@ -2,6 +2,7 @@ package com.music.laya.desktop
 
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.GridView
@@ -611,6 +612,9 @@ fun LayaDesktopApp() {
     var searchError by remember { mutableStateOf<String?>(null) }
     // The Addons tab: every enabled addon's and Tidal/Qobuz catalogue's rows instead of YouTube's.
     var searchAddons by remember { mutableStateOf(false) }
+    // The fork's YouTube tab: ordinary youtube.com search, the default while YouTube mode is on.
+    val playbackMode by com.music.laya.data.settings.IosCustomization.playbackMode.collectAsState()
+    var searchRegular by remember(playbackMode) { mutableStateOf(playbackMode.usesRegularYouTube) }
     var addonResults by remember { mutableStateOf<UiState<List<Song>>?>(null) }
     var addonSearchJob by remember { mutableStateOf<Job?>(null) }
     val addonSearchHistory by DesktopAddonSearchHistory.recent.collectAsState()
@@ -816,6 +820,13 @@ fun LayaDesktopApp() {
     fun reloadLibrary() {
         libraryState = UiState.Loading
         sessionRevision++
+    }
+
+    // YouTube mode reads the library from another place: refetch it the next time it is opened.
+    LaunchedEffect(playbackMode) {
+        if (libraryState is UiState.Success) {
+            if (destination == DesktopDestination.LIBRARY) reloadLibrary() else libraryStale = true
+        }
     }
 
     /** Edits the Playlists shelf in place, without re-fetching it. */
@@ -1113,7 +1124,12 @@ fun LayaDesktopApp() {
         persistence.saveLikedIds(likedIds)
         persistence.saveDislikedIds(dislikedIds)
         scope.launch {
-            DesktopSearchClient.rate(song.videoId, status)
+            // A YouTube-mode row is rated on youtube.com (one rating per video, shared with YouTube Music).
+            (if (DesktopStreamClient.usesRegularYouTube(song)) {
+                runCatching { DesktopRegularYouTube.rate(song.videoId, status) }
+            } else {
+                DesktopSearchClient.rate(song.videoId, status)
+            })
                 .onFailure { DesktopTrackLog.log("youtube: rating ${song.videoId} failed: ${it.message}") }
         }
     }
@@ -1698,7 +1714,13 @@ fun LayaDesktopApp() {
         playlistBusy = true
         playlistError = null
         scope.launch {
-            DesktopSearchClient.addToPlaylist(playlist.playlistId, added.map(Song::videoId).distinct())
+            val ids = added.map(Song::videoId).distinct()
+            // YouTube-mode rows go in through youtube.com, which also works where YouTube Music's API is closed.
+            (if (added.any(DesktopStreamClient::usesRegularYouTube)) {
+                runCatching { DesktopRegularYouTube.addToPlaylist(playlist.playlistId, ids) }
+            } else {
+                DesktopSearchClient.addToPlaylist(playlist.playlistId, ids).map { }
+            })
                 .onSuccess { closePlaylistDialogs() }
                 .onFailure {
                     DesktopTrackLog.log("playlist: could not add ${added.size} track(s): ${it.message}")
@@ -2450,6 +2472,12 @@ fun LayaDesktopApp() {
     }
 
     /** Opens an artist's page, from a card, a search row or the player's credit. */
+    /** A YouTube-mode track's artist is a youtube.com channel, opened as one (the fork's artist page). */
+    fun regularArtistId(song: Song, id: String): String =
+        if (DesktopStreamClient.usesRegularYouTube(song) && !id.startsWith(DesktopRegularYouTube.ARTIST_PREFIX)) {
+            DesktopRegularYouTube.ARTIST_PREFIX + id
+        } else id
+
     fun openArtist(browseId: String, name: String) {
         val target = DesktopArtistTarget(browseId, name)
         if (openedArtist == target && artistState is UiState.Success) return
@@ -2482,7 +2510,7 @@ fun LayaDesktopApp() {
         onPlayNext = ::playNext,
         onAddToQueue = ::addToQueue,
         onOpenAlbum = ::openAlbum,
-        onOpenArtist = { id -> openArtist(id, song.artist) },
+        onOpenArtist = { id -> openArtist(regularArtistId(song, id), song.artist) },
         onSleepTimer = { minutes ->
             if (minutes == null) DesktopSleepTimer.cancel() else DesktopSleepTimer.start(minutes)
         },
@@ -2546,7 +2574,11 @@ fun LayaDesktopApp() {
     LaunchedEffect(openedArtist, artistReloads) {
         val target = openedArtist ?: return@LaunchedEffect
         if (artistState !is UiState.Loading) return@LaunchedEffect
-        DesktopSearchClient.artistPage(target.browseId).fold(
+        (if (target.browseId.startsWith(DesktopRegularYouTube.ARTIST_PREFIX)) {
+            DesktopSearchClient.regularArtistPage(target.browseId, target.name, selectedSong)
+        } else {
+            DesktopSearchClient.artistPage(target.browseId)
+        }).fold(
             onSuccess = { artistState = UiState.Success(it) },
             onFailure = { artistState = UiState.Error(it.message ?: "Could not open ${target.name}") },
         )
@@ -2709,7 +2741,11 @@ fun LayaDesktopApp() {
         searchError = null
         scope.launch {
             try {
-                DesktopMusicSources.search(query, searchFilter).fold(
+                (if (searchRegular) {
+                    runCatching { DesktopRegularYouTube.search(query.trim()) }
+                } else {
+                    DesktopMusicSources.search(query, searchFilter)
+                }).fold(
                     onSuccess = { rows ->
                         searchRows = rows
                         if (typedHit == null) {
@@ -3537,7 +3573,7 @@ fun LayaDesktopApp() {
         },
         onOpenArtist = { id ->
             overlays.nowPlaying = false
-            openArtist(id, song.artist)
+            openArtist(regularArtistId(song, id), song.artist)
         },
         onSleepTimer = { minutes ->
             if (minutes == null) DesktopSleepTimer.cancel() else DesktopSleepTimer.start(minutes)
@@ -4107,8 +4143,11 @@ fun LayaDesktopApp() {
                             // rather than White 2115.
                             onOpenArtist = { id, name ->
                                 overlays.nowPlaying = false
+                                val playing = selectedSong
                                 if (id != null) {
-                                    openArtist(id, name)
+                                    openArtist(playing?.let { regularArtistId(it, id) } ?: id, name)
+                                } else if (playing != null && DesktopStreamClient.usesRegularYouTube(playing)) {
+                                    openArtist(DesktopRegularYouTube.ARTIST_PREFIX, name)
                                 } else {
                                     scope.launch {
                                         YtMusicRepository.findArtistPageId(name).getOrNull()
@@ -4669,6 +4708,12 @@ fun LayaDesktopApp() {
                                     },
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
+                                    onRelaunch = {
+                                        relaunchLaya {
+                                            playbackEngine.shutdown()
+                                            DesktopWindowsMedia.stop()
+                                        }
+                                    },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.REVERB -> DesktopReverbDialog(onDismiss = ::goBack)
@@ -4961,14 +5006,18 @@ fun LayaDesktopApp() {
                             onAddonHistoryClear = DesktopAddonSearchHistory::clear,
                             sourceSwitcher = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // (addons, regular YouTube)
                                     listOf(
-                                        DesktopStrings["search_source_youtube", "YouTube"] to false,
-                                        DesktopStrings["search_source_addons", "Addons"] to true,
-                                    ).forEach { (label, addons) ->
+                                        DesktopStrings["search_source_youtube_music", "YouTube Music"] to (false to false),
+                                        DesktopStrings["search_source_youtube", "YouTube"] to (false to true),
+                                        DesktopStrings["search_source_addons", "Addons"] to (true to false),
+                                    ).forEach { (label, choice) ->
+                                        val (addons, regular) = choice
                                         androidx.compose.material3.FilterChip(
-                                            selected = searchAddons == addons,
+                                            selected = searchAddons == addons && (addons || searchRegular == regular),
                                             onClick = {
                                                 searchAddons = addons
+                                                if (!addons) searchRegular = regular
                                                 if (query.isNotBlank()) search()
                                             },
                                             label = { Text(label) },
@@ -6688,13 +6737,14 @@ private enum class DesktopSettingsCategory(
     GENERAL("settings_category_general", "General", Icons.Rounded.Tune, setOf(
         DesktopSettingsSection.ACCOUNT, DesktopSettingsSection.LISTEN_TOGETHER, DesktopSettingsSection.MISCELLANEOUS,
     )),
+    CONNECTION("settings_connection", "Connection", Icons.Rounded.VpnKey, setOf(DesktopSettingsSection.CONNECTION)),
     ADVANCED("advanced_options", "Advanced options", Icons.Rounded.BarChart, setOf(DesktopSettingsSection.ADVANCED)),
 }
 
 private val DESKTOP_SETTINGS_SECTIONS = listOf(
     ("settings_section_look" to "Look") to listOf(DesktopSettingsCategory.APPEARANCE, DesktopSettingsCategory.HOME),
     ("settings_section_listening" to "Listening") to listOf(DesktopSettingsCategory.PLAYBACK, DesktopSettingsCategory.STORAGE),
-    ("settings_section_app" to "App") to listOf(DesktopSettingsCategory.GENERAL),
+    ("settings_section_app" to "App") to listOf(DesktopSettingsCategory.GENERAL, DesktopSettingsCategory.CONNECTION),
     ("settings_section_about" to "About") to listOf(DesktopSettingsCategory.ADVANCED),
 )
 
@@ -6758,6 +6808,7 @@ private enum class DesktopSettingsSection {
     STORAGE,
     MISCELLANEOUS,
     LANGUAGE,
+    CONNECTION,
     ADVANCED,
 }
 
@@ -6852,6 +6903,7 @@ private fun DesktopSettingsScreen(
     onTestSource: (DesktopSourceConfig) -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onRelaunch: () -> Unit,
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
     val tidalVerified by DesktopLossless.provider(DesktopSourceKind.TIDAL).session.verified.collectAsState()
@@ -7275,6 +7327,11 @@ private fun DesktopSettingsScreen(
                     }
                 }
             }
+            if (section == DesktopSettingsSection.CONNECTION) item {
+                SettingsGroup(DesktopStrings["vpn_title", "App VPN (WireGuard)"]) {
+                    DesktopVpnSettings(onRelaunch = onRelaunch)
+                }
+            }
             if (section == DesktopSettingsSection.LOCAL_MUSIC) item {
                 SettingsGroup(DesktopStrings["local_music", "Local Music"]) {
                     var folderLabel by remember { mutableStateOf(DesktopLocalMusic.folderLabel()) }
@@ -7653,6 +7710,25 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.SOURCES) item {
+                // The iOS fork's playback route: YouTube Music, or ordinary YouTube (with the lossless
+                // sources below first when any are on).
+                SettingsGroup(DesktopStrings["ryt_group", "Playback source"]) {
+                    val mode by com.music.laya.data.settings.IosCustomization.playbackMode.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["ryt_toggle", "YouTube mode"],
+                        DesktopStrings[
+                            "ryt_toggle_sub",
+                            "Search, play and autoplay from ordinary YouTube instead of YouTube Music. " +
+                                "Works where YouTube Music is blocked; lossless sources still come first.",
+                        ],
+                        mode.usesRegularYouTube,
+                    ) { on ->
+                        com.music.laya.data.settings.IosCustomization.setPlaybackMode(
+                            if (on) com.music.laya.data.settings.IosPlaybackMode.REGULAR_YOUTUBE_WITH_ADDONS
+                            else com.music.laya.data.settings.IosPlaybackMode.YOUTUBE_MUSIC,
+                        )
+                    }
+                }
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"]) {
                     val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
                     val userAddedIds = sourceConfigs.inSourceOrder()
