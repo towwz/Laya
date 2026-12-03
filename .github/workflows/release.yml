@@ -102,6 +102,14 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      # Go builds laya-wg.exe, the WireGuard helper behind the VPN (desktopApp/native/wireguard).
+      # Without it the build still succeeds, with no VPN component; the check below catches that.
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: desktopApp/native/wireguard/go.mod
+          cache-dependency-path: desktopApp/native/wireguard/go.sum
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: WiX Toolset 3
@@ -140,7 +148,7 @@ jobs:
         run: |
           .\gradlew.bat :desktopApp:packageMsi :desktopApp:packageExe :desktopApp:createDistributable "-Playa.version=${{ steps.version.outputs.value }}"
 
-      - name: The analyser and models are in the jar
+      - name: The analyser, models and VPN helper are in the jar
         shell: bash
         run: |
           jar=$(ls desktopApp/build/compose/binaries/main/app/Laya/app/desktopApp*.jar)
@@ -149,6 +157,7 @@ jobs:
           # WinRT, so only MSVC can build it and only this job ever does.
           jar tf "$jar" | grep -q 'native/laya_smtc.dll'
           jar tf "$jar" | grep -q 'native/laya_speech.dll'
+          jar tf "$jar" | grep -q 'native/laya-wg.exe'
 
       - name: Collect
         shell: pwsh

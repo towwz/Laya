@@ -65,6 +65,13 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      # Go builds laya-wg.exe, the WireGuard helper behind the VPN (desktopApp/native/wireguard).
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: desktopApp/native/wireguard/go.mod
+          cache-dependency-path: desktopApp/native/wireguard/go.sum
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Write local.properties
@@ -83,7 +90,7 @@ jobs:
       - name: Build the distributable
         run: .\gradlew.bat :desktopApp:createDistributable
 
-      - name: The analyser is in the jar
+      - name: The analyser and VPN helper are in the jar
         shell: bash
         run: |
           jar=$(ls desktopApp/build/compose/binaries/main/app/Laya/app/desktopApp*.jar)
@@ -92,6 +99,7 @@ jobs:
           # WinRT, so only MSVC can build it and only this job ever does.
           jar tf "$jar" | grep -q 'native/laya_smtc.dll'
           jar tf "$jar" | grep -q 'native/laya_speech.dll'
+          jar tf "$jar" | grep -q 'native/laya-wg.exe'
 
       - name: Upload test reports
         if: failure()
