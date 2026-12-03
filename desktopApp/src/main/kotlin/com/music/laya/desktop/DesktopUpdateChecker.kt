@@ -34,10 +34,9 @@ internal object DesktopUpdateChecker {
         val assets: Map<String, String> = emptyMap(),
     )
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/impin2rex/Laya/releases/latest"
+    private const val LATEST_RELEASE_URL = DesktopProject.LATEST_RELEASE_API
 
-    val currentVersion: String = System.getProperty("laya.version") ?: "1.9.7"
+    val currentVersion: String = System.getProperty("laya.version") ?: "1.9.7.1"
 
     private val json = Json { ignoreUnknownKeys = true }
 

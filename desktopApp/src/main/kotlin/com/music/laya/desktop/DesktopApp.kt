@@ -7824,19 +7824,20 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("laya.version") ?: "1.9.7" }
+    val version = remember { System.getProperty("laya.version") ?: "1.9.7.1" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
     Text(
         text = buildAnnotatedString {
             append("laya $version  ")
-            withLink(LinkAnnotation.Url("https://github.com/impin2rex/Laya", linkStyles)) {
+            withLink(LinkAnnotation.Url(DesktopProject.URL, linkStyles)) {
                 append("GitHub")
             }
             append("  ")
-            withLink(LinkAnnotation.Url("https://github.com/impin2rex", linkStyles)) {
-                append("Developer")
+            // The original app and its author, credited in every build of the fork.
+            withLink(LinkAnnotation.Url(DesktopProject.ORIGINAL_URL, linkStyles)) {
+                append("Original")
             }
             append("  ")
             withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {

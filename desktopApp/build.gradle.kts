@@ -30,9 +30,15 @@ val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
 
 // The installers stamp the app's own version: 1.9.5 stays 1.9.5. Windows metadata needs exactly
 // MAJOR.MINOR.BUILD, so a two-part version is padded (1.8 → 1.8.0) and a "-beta1" suffix is left
-// out of the numeric version.
+// out of the numeric version. A fork build's fourth part goes into BUILD (1.9.7.1 → 1.9.701), so
+// it stays above the release it is based on and an installed 1.9.7 is upgraded in place.
 val nativePackageVersion = appVersion.substringBefore('-').split('.')
-    .let { (it + listOf("0", "0")).take(3) }
+    .let { parts ->
+        val (major, minor, build) = (parts + listOf("0", "0")).take(3)
+        val fork = parts.getOrNull(3)?.toIntOrNull()
+        require(fork == null || fork in 1..99) { "the fork's part of $appVersion must be 1-99" }
+        listOf(major, minor, if (fork == null) build else "${build.toInt() * 100 + fork}")
+    }
     .joinToString(".")
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
