@@ -30,6 +30,7 @@ object DesktopStrings {
         DesktopLanguage("id", "Bahasa Indonesia"),
         DesktopLanguage("it", "Italiano"),
         DesktopLanguage("ja", "日本語"),
+        DesktopLanguage("ko", "한국어"),
         DesktopLanguage("pl", "Polski"),
         DesktopLanguage("pt", "Português"),
         DesktopLanguage("ru", "Русский"),
@@ -39,6 +40,11 @@ object DesktopStrings {
         DesktopLanguage("zh-Hans", "简体中文"),
         DesktopLanguage("zh-Hant", "繁體中文"),
     )
+
+    // Declared before `init` on purpose: the init block loads a catalogue, which reads this. Further down it was
+    // still null at that point, the load threw, and every non-English language started out empty until the
+    // language was picked again in Settings.
+    private val UNICODE_ESCAPE = Regex("""\\u([0-9a-fA-F]{4})""")
 
     private val english: Map<String, String> by lazy { catalogue("en") }
 
@@ -52,6 +58,19 @@ object DesktopStrings {
 
     init {
         current = catalogue(resolvedTag())
+        applyLocale()
+    }
+
+    /**
+     * Makes the JVM's own default language follow a language picked in Settings.
+     *
+     * The shared screens' strings (Compose resources) and the lyric translation target read the JVM's language,
+     * not this object, so without this a language picked in Settings changed only the desktop's own screens.
+     * Left alone while the choice is "System default".
+     */
+    fun applyLocale() {
+        if (_language.value.isBlank()) return
+        Locale.setDefault(Locale.forLanguageTag(resolvedTag()))
     }
 
     /** Which catalogue is actually in use, after the system default is resolved. */
@@ -93,6 +112,7 @@ object DesktopStrings {
         DesktopPersistence().saveString(KEY_LANGUAGE, tag)
         _language.value = tag
         current = catalogue(resolvedTag())
+        applyLocale()
     }
 
     /** The label shown for the stored choice. */
@@ -132,7 +152,7 @@ object DesktopStrings {
         val m10 = n % 10
         val m100 = n % 100
         return when (lang) {
-            "ja", "zh", "th", "vi", "id" -> "other"
+            "ja", "ko", "zh", "th", "vi", "id" -> "other"
             "fr" -> if (n == 0 || n == 1) "one" else "other"
             "hi", "bn" -> if (n == 0 || n == 1) "one" else "other"
             "he" -> when (n) { 1 -> "one"; 2 -> "two"; else -> "other" }
@@ -191,8 +211,6 @@ object DesktopStrings {
         val decoded = UNICODE_ESCAPE.replace(raw) { it.groupValues[1].toInt(16).toChar().toString() }
         return decoded.replace("\\'", "'").replace("\\\"", "\"").replace("\\n", "\n")
     }
-
-    private val UNICODE_ESCAPE = Regex("""\\u([0-9a-fA-F]{4})""")
 
     internal const val KEY_LANGUAGE = "app_language"
 }
