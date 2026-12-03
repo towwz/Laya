@@ -592,6 +592,9 @@ tasks.named<ProcessResources>("processResources") {
         include("libytmuwg.dylib")
         into("native")
     }
+    // MIT/BSD/Apache notices for the engine statically linked into libytmuwg.dylib, and the app's own GPL.
+    from(rootProject.file("WireGuard/THIRD_PARTY_LICENSES.txt")) { into("licenses") }
+    from(rootProject.file("LICENSE")) { into("licenses") }
     // Linux only: a Mac or Windows build must not pick up a Linux run's leftovers in build/.
     if (targetOs == "linux") {
         from(voskDir.map { it.dir("native") }) { into("native") }
@@ -745,6 +748,10 @@ compose.desktop {
         jvmArgs("-Xmx512m")
         jvmArgs("-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=20000", "-XX:G1PeriodicGCSystemLoadThreshold=0")
         jvmArgs("-Dlaya.version=$appVersion")
+        // Where this build looks for its updates: the port's own releases (DesktopUpdateChecker).
+        (providers.gradleProperty("laya.releases").orNull ?: System.getenv("GITHUB_REPOSITORY"))
+            ?.takeIf { it.matches(Regex("[\\w.-]+/[\\w.-]+")) }
+            ?.let { jvmArgs("-Dlaya.releases=$it") }
         appVpnJvmProperties.forEach { (key, value) -> jvmArgs("-D$key=$value") }
         if (desktopModuleIndexUrl.isNotBlank()) {
             jvmArgs("-Dlaya.module.index=$desktopModuleIndexUrl")

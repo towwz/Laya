@@ -34,8 +34,15 @@ internal object DesktopUpdateChecker {
         val assets: Map<String, String> = emptyMap(),
     )
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/impin2rex/Laya/releases/latest"
+    /**
+     * The macOS port's own releases, never upstream's: an upstream build installed over this one
+     * would drop the app VPN, YouTube mode and the rest of the port. Overridable with
+     * `-Dlaya.releases=<owner/repo>` (the build passes the repository it was built from).
+     */
+    val releasesRepo: String = System.getProperty("laya.releases")?.takeIf { it.matches(Regex("[\\w.-]+/[\\w.-]+")) }
+        ?: "towwz/Laya"
+
+    private val LATEST_RELEASE_URL = "https://api.github.com/repos/$releasesRepo/releases/latest"
 
     val currentVersion: String = System.getProperty("laya.version") ?: "1.9.7"
 
@@ -100,11 +107,21 @@ internal object DesktopUpdateChecker {
 
     private class Parsed(val parts: List<Int>, val preRelease: Boolean)
 
+    /** The port's own revision of an upstream version: `1.9.7-mac.3` is 1.9.7, port release 3. */
+    private val PORT_REVISION = Regex("""-mac\.(\d+)$""")
+
     private fun parse(raw: String): Parsed {
+        PORT_REVISION.find(raw)?.let { port ->
+            val base = raw.substring(0, port.range.first).split('.').map { it.toIntOrNull() ?: 0 }
+            // A release, not a pre-release: the revision is a fourth number after the upstream three.
+            return Parsed(base.padEnd(3) + port.groupValues[1].toInt(), preRelease = false)
+        }
         val dash = raw.indexOf('-')
         val base = if (dash >= 0) raw.substring(0, dash) else raw
-        return Parsed(base.split('.').map { it.toIntOrNull() ?: 0 }, dash >= 0)
+        return Parsed(base.split('.').map { it.toIntOrNull() ?: 0 }.padEnd(3), dash >= 0)
     }
+
+    private fun List<Int>.padEnd(size: Int): List<Int> = this + List((size - this.size).coerceAtLeast(0)) { 0 }
 
     /** Numeric comparison, with a `-betaN` build counted as older than the plain release it leads up to. */
     internal fun isNewer(latest: String, current: String): Boolean {

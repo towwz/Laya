@@ -1,7 +1,8 @@
 name: Release
 on:
   push:
-    tags: ["v*.*.*"]
+    # Not the macOS port's own tags (v<version>-mac.<n>): macos-arm64-release.yml publishes those.
+    tags: ["v*.*.*", "!v*-mac.*"]
   workflow_dispatch:
     inputs:
       version:

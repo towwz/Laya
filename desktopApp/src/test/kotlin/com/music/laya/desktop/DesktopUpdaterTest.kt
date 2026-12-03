@@ -34,3 +34,29 @@ class DesktopUpdaterTest {
         assertNull(DesktopUpdater.expectedHash("abc123  Laya.msi", "Laya.msi"))
     }
 }
+
+/** The port's own versions (`<upstream>-mac.<n>`) against each other and against plain ones. */
+class DesktopPortVersionTest {
+    private fun newer(latest: String, current: String) = DesktopUpdateChecker.isNewer(latest, current)
+
+    @kotlin.test.Test
+    fun portRevisionsCountUp() {
+        kotlin.test.assertTrue(newer("1.9.7-mac.2", "1.9.7-mac.1"))
+        kotlin.test.assertTrue(newer("1.9.8-mac.1", "1.9.7-mac.9"))
+        kotlin.test.assertTrue(newer("1.9.7-mac.1", "1.9.7"))
+        kotlin.test.assertTrue(newer("1.9.10-mac.1", "1.9.9-mac.4"))
+    }
+
+    @kotlin.test.Test
+    fun sameOrOlderIsNotAnUpdate() {
+        kotlin.test.assertFalse(newer("1.9.7-mac.1", "1.9.7-mac.1"))
+        kotlin.test.assertFalse(newer("1.9.7-mac.1", "1.9.7-mac.2"))
+        kotlin.test.assertFalse(newer("1.9.7", "1.9.7-mac.1"))
+    }
+
+    @kotlin.test.Test
+    fun updatesComeFromThePortsOwnReleases() {
+        kotlin.test.assertTrue(DesktopUpdateChecker.releasesRepo.isNotBlank())
+        kotlin.test.assertFalse(DesktopUpdateChecker.releasesRepo.startsWith("impin2rex/"))
+    }
+}

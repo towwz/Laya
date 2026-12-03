@@ -29,6 +29,38 @@ internal object DesktopLicenses {
             ),
         ),
         DesktopLicenseGroup(
+            "macOS port (towwz/Laya)",
+            listOf(
+                DesktopLicense(
+                    "Laya macOS port",
+                    "GPL-3.0-or-later",
+                    "https://github.com/towwz/Laya",
+                    "Built on impin2rex/Laya, with the 04pril/Laya iOS fork's features (both GPL-3.0): " +
+                        "app-only WireGuard, YouTube mode, macOS media keys and more. Source in the repository.",
+                ),
+                DesktopLicense(
+                    "wireguard-go",
+                    "MIT",
+                    "https://git.zx2c4.com/wireguard-go",
+                    "The app VPN's WireGuard implementation (WireGuard/, from the 04pril/Laya fork). " +
+                        "WireGuard is a registered trademark of Jason A. Donenfeld.",
+                ),
+                DesktopLicense(
+                    "gVisor netstack",
+                    "Apache-2.0",
+                    "https://gvisor.dev",
+                    "The userspace TCP/IP stack the tunnel runs on.",
+                ),
+                DesktopLicense(
+                    "Go x/crypto, x/net, x/sys, x/time",
+                    "BSD-3-Clause",
+                    "https://go.googlesource.com",
+                    "Full texts: WireGuard/THIRD_PARTY_LICENSES.txt in the source.",
+                ),
+                DesktopLicense("google/btree", "Apache-2.0", "https://github.com/google/btree"),
+            ),
+        ),
+        DesktopLicenseGroup(
             "Audio",
             listOf(
                 DesktopLicense(

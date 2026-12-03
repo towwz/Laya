@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   update:
+    # The macOS port's releases (…-mac.<n>) carry no iOS build to list.
+    if: ${{ !contains(github.event.release.tag_name || github.event.inputs.tag || '', '-mac.') }}
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Repository
