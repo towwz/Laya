@@ -31,6 +31,9 @@ import okio.Path.Companion.toOkioPath
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
+    // One Laya at a time: a second launch shows the running one's window and ends here, before it
+    // starts a second VPN tunnel or touches a stored session.
+    if (!DesktopSingleInstance.claim()) return
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     // Same reason: the WebView's HTTP client reads the default proxy selector once, at its first request.
