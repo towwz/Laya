@@ -863,6 +863,7 @@ fun LayaDesktopApp() {
     var sourceConfigs by remember { mutableStateOf(persistence.sourceConfigs()) }
     // A lost Tidal/Qobuz session switches its source off at once; the notice waits for Lossless quality (shared rule).
     LaunchedEffect(Unit) {
+        DesktopLosslessReverify.load()
         com.music.laya.data.sources.LosslessSource.watchExpiry(
             scope = this,
             inUse = androidx.compose.runtime.snapshotFlow { audioQuality == DesktopAudioQuality.LOSSLESS },
@@ -874,6 +875,8 @@ fun LayaDesktopApp() {
                         persistence.saveSourceConfigs(current.map { if (it.kind == kind) it.copy(enabled = false) else it })
                         sourceConfigs = persistence.sourceConfigs()
                         DesktopModuleSource.reload()
+                        // Remembered, so Laya offers the check and switches it back on.
+                        DesktopLosslessReverify.mark(kind)
                     }
                 }
             },
@@ -887,6 +890,30 @@ fun LayaDesktopApp() {
         }
         // Renews each session before it ends; a failure is a system notification.
         DesktopLosslessReminders.install(this)
+        // And once at every start, whatever time is left: the end moves a full session on, so a
+        // session only runs out after Laya has gone unopened for that long.
+        com.music.laya.data.sources.lossless.LosslessProvider.all.forEach { provider ->
+            launch { provider.session.renewEarly() }
+        }
+    }
+    // A source switched off by a lost session: switched back on once it is verified again —
+    // at once if it already is, otherwise after the check the dialog offers.
+    val reverifyPending by DesktopLosslessReverify.pending.collectAsState()
+    val tidalVerified by DesktopLossless.provider(DesktopSourceKind.TIDAL).session.verified.collectAsState()
+    val qobuzVerified by DesktopLossless.provider(DesktopSourceKind.QOBUZ).session.verified.collectAsState()
+    fun losslessVerified(kind: DesktopSourceKind) = if (kind == DesktopSourceKind.QOBUZ) qobuzVerified else tidalVerified
+    LaunchedEffect(reverifyPending, tidalVerified, qobuzVerified) {
+        reverifyPending.filter(::losslessVerified).forEach { kind ->
+            val current = persistence.sourceConfigs()
+            persistence.saveSourceConfigs(current.map { if (it.kind == kind) it.copy(enabled = true) else it })
+            sourceConfigs = persistence.sourceConfigs()
+            DesktopModuleSource.reload()
+            DesktopLosslessReverify.clear(kind)
+            DesktopTrackLog.log("${kind.label}: verified again; switched back on")
+        }
+    }
+    reverifyPending.firstOrNull { !losslessVerified(it) }?.let { kind ->
+        DesktopLosslessReverifyDialog(kind = kind, onLater = { DesktopLosslessReverify.clear(kind) })
     }
     var sourceStatus by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val youtubeSourceEnabled = sourceConfigs.any {

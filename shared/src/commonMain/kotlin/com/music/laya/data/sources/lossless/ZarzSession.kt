@@ -131,6 +131,26 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         return if (renewed) _expiresAt.value else null
     }
 
+    /**
+     * Renews a session that still has more than its last hour left. The broker accepts it and moves the end to a
+     * full session from now, so a session renewed each time the app is opened only runs out when the app goes
+     * unopened for a whole session. Logs the end before and after; refresh() logs the HTTP status of a refusal.
+     * Nothing happens without a usable session. (From the 04pril/Laya fork, 1.9.8.)
+     */
+    suspend fun renewEarly() {
+        val before = record
+        if (!before.usable(Clock.System.now())) return
+        val renewed = refresh(onlyIfDue = false)
+        val after = record.expiresAt
+        val moved = renewed && after != before.expiresAt
+        TrackLog.d(
+            TAG,
+            "$appVersion: early renewal ${if (renewed) "accepted" else "refused"}, end ${before.expiresAt} -> $after" +
+                if (renewed) (if (moved) " (moved)" else " (unchanged)") else "",
+        )
+        check()
+    }
+
     /** Drops [stale] (if still the one held) and reports it lost. */
     private fun lose(stale: Record) {
         if (record != stale || stale.sessionId.isBlank()) return
