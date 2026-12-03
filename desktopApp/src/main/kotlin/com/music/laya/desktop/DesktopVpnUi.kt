@@ -75,7 +75,11 @@ internal fun DesktopVpnDialog(onDismiss: () -> Unit) {
             report(problem, true)
             return
         }
-        DesktopVpn.saveProfile(text)
+        val failure = runCatching { DesktopVpn.saveProfile(text) }.exceptionOrNull()
+        if (failure != null) {
+            report(failure.message ?: failure.toString(), true)
+            return
+        }
         saved = true
         report(
             vpnText(
