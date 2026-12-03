@@ -17,6 +17,7 @@ import com.music.laya.data.settings.SmartAnalysis
 import com.music.laya.data.settings.MixBlend
 import com.music.laya.data.settings.TransitionWindow
 import dev.chrisbanes.haze.HazeState
+import com.music.laya.data.settings.LyricsDisplayMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -279,11 +280,14 @@ interface PlayerSettingsSource {
     val spotifyCanvasAutoHide: StateFlow<Boolean>
     val syncedLyrics: StateFlow<Boolean>
     val translationLanguage: StateFlow<String>
+    /** The lyric version (translated, romanized) kept from track to track, when that is turned on. */
+    val retainedLyricsMode: StateFlow<LyricsDisplayMode?>
     val versionAlignmentInProgress: StateFlow<Boolean>
 
     /** How a music video fills the theater or the full screen — the aspect button, remembered. */
     val videoScale: StateFlow<VideoScale>
 
+    fun retainLyricsMode(mode: LyricsDisplayMode)
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setVideoScale(value: VideoScale)
     fun setLyricsOffsetMs(value: Int)

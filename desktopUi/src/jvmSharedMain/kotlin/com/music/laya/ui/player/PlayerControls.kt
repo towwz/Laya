@@ -79,6 +79,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1126,15 +1127,23 @@ private fun OutputPartyPill(
     videoToggle: VideoToggle? = null,
 ) {
     val badge = rememberPartyBadge()
+    // The iOS fork's options: hiding a button does not turn its feature off. A party in progress,
+    // or a video playing, keeps its button so it can still be left.
+    val hideParty by com.music.laya.data.settings.IosCustomization.hideParty.collectAsState()
+    val hideVideo by com.music.laya.data.settings.IosCustomization.hideVideo.collectAsState()
+    val showParty = !hideParty || badge.inParty
+    val shownVideo = videoToggle?.takeIf { !hideVideo || it.video }
     Pill {
+        // The output now in use, by its own shape (AirPods as earbuds), as the iOS fork shows it.
+        val activeOutput = rememberAudioOutputs().firstOrNull { it.isActive }
         PillSegment(
-            icon = Icons.Rounded.Headphones,
+            icon = outputIcon(activeOutput),
             iconSize = PILL_HEADPHONES_SIZE,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
         )
-        PillDivider()
-        PillSegment(
+        if (showParty) PillDivider()
+        if (showParty) PillSegment(
             // Person rather than Groups: the three-person glyph is drawn half
             // the height of Headphones and wider than the segment holding it,
             // so the two halves of the capsule never looked like a pair.
@@ -1159,17 +1168,17 @@ private fun OutputPartyPill(
         // Beside the party segment, the other "how is this being heard"
         // choice. It shows what tapping it gives you, the way the lyrics and
         // queue glyphs do, and spins while that cut is found and lined up.
-        if (videoToggle != null) {
+        if (shownVideo != null) {
             PillDivider()
             PillSegment(
-                icon = if (videoToggle.video) LayaIcons.MusicNote else Icons.Rounded.Videocam,
+                icon = if (shownVideo.video) LayaIcons.MusicNote else Icons.Rounded.Videocam,
                 contentDescription = stringResource(
-                    if (videoToggle.video) Res.string.switch_to_audio else Res.string.switch_to_video,
+                    if (shownVideo.video) Res.string.switch_to_audio else Res.string.switch_to_video,
                 ),
-                onClick = videoToggle.onToggle,
-                highlighted = videoToggle.video,
-                loading = videoToggle.switching,
-                haptic = if (videoToggle.video) Haptic.ToggleOff else Haptic.ToggleOn,
+                onClick = shownVideo.onToggle,
+                highlighted = shownVideo.video,
+                loading = shownVideo.switching,
+                haptic = if (shownVideo.video) Haptic.ToggleOff else Haptic.ToggleOn,
             )
         }
     }

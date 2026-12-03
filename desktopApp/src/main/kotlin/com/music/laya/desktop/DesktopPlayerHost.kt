@@ -259,6 +259,9 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val spotifyCanvasAutoHide = MutableStateFlow(true)
     override val syncedLyrics = MutableStateFlow(true)
     override val translationLanguage = MutableStateFlow("")
+    override val retainedLyricsMode get() = com.music.laya.data.settings.AppSettings.retainedLyricsMode
+    override fun retainLyricsMode(mode: com.music.laya.data.settings.LyricsDisplayMode) =
+        com.music.laya.data.settings.AppSettings.retainLyricsMode(mode)
     override val versionAlignmentInProgress = MutableStateFlow(false)
 
     override fun setLastPlayerScreen(value: LastPlayerScreen) {

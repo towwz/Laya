@@ -30,6 +30,7 @@ object DesktopStrings {
         DesktopLanguage("id", "Bahasa Indonesia"),
         DesktopLanguage("it", "Italiano"),
         DesktopLanguage("ja", "日本語"),
+        DesktopLanguage("ko", "한국어"),
         DesktopLanguage("pl", "Polski"),
         DesktopLanguage("pt", "Português"),
         DesktopLanguage("ru", "Русский"),
@@ -39,6 +40,9 @@ object DesktopStrings {
         DesktopLanguage("zh-Hans", "简体中文"),
         DesktopLanguage("zh-Hant", "繁體中文"),
     )
+
+    /** The JVM's locale as the process started, before any pick here replaced it. */
+    private val systemLocale: Locale = Locale.getDefault()
 
     private val english: Map<String, String> by lazy { catalogue("en") }
 
@@ -52,6 +56,19 @@ object DesktopStrings {
 
     init {
         current = catalogue(resolvedTag())
+        applyToJvm()
+    }
+
+    /**
+     * The shared player UI (desktopUi's Compose resources) reads the JVM locale, not this choice:
+     * an explicitly picked language is made the default so the player speaks it too (a pick made
+     * while running reaches those parts from the next launch).
+     */
+    private fun applyToJvm() {
+        val system = systemLocale
+        runCatching {
+            Locale.setDefault(if (_language.value.isBlank()) system else Locale.forLanguageTag(resolvedTag()))
+        }
     }
 
     /** Which catalogue is actually in use, after the system default is resolved. */
@@ -64,7 +81,7 @@ object DesktopStrings {
             return com.music.laya.data.LocaleTags.normalizeAppTag(chosen)
         }
         val system = com.music.laya.data.LocaleTags.normalizeAppTag(
-            Locale.getDefault().toLanguageTag(),
+            systemLocale.toLanguageTag(),
         )
         return if (available.any { it.tag.equals(system, ignoreCase = true) }) system else "en"
     }
@@ -93,6 +110,7 @@ object DesktopStrings {
         DesktopPersistence().saveString(KEY_LANGUAGE, tag)
         _language.value = tag
         current = catalogue(resolvedTag())
+        applyToJvm()
     }
 
     /** The label shown for the stored choice. */

@@ -35,6 +35,8 @@ fun main() {
     // routing, DNS gate and proxy login (DesktopNetwork). With the VPN on, nothing leaves directly.
     DesktopNetwork.install()
     DesktopWireGuard.startIfEnabled()
+    // laya:// links (Shortcuts' "Open URL"); registered before the window so a launching link lands.
+    DesktopUrlCommands.install()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     DesktopLossless.install()

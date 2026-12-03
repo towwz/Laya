@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speaker
@@ -469,7 +470,7 @@ private fun OutputRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = iconFor(device.kind),
+                imageVector = outputIcon(device),
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (active) 1f else 0.7f),
                 modifier = Modifier.size(21.dp),
@@ -568,6 +569,21 @@ private fun VolumeRow(routeKey: Any) {
             activeHeight = 10.dp,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/**
+ * The device's own shape where its name says it (the iOS fork's per-device output glyphs):
+ * AirPods as earbuds, AirPods Max and other headphones as headphones; otherwise by kind.
+ */
+internal fun outputIcon(device: AudioOutputDevice?): ImageVector {
+    val name = device?.name.orEmpty().lowercase()
+    return when {
+        device == null -> Icons.Rounded.Headphones
+        "airpods max" in name -> Icons.Rounded.Headphones
+        "airpods" in name || "buds" in name || "earbuds" in name -> Icons.Rounded.Earbuds
+        "headphone" in name || "beats" in name || "wh-" in name -> Icons.Rounded.Headphones
+        else -> iconFor(device.kind)
     }
 }
 

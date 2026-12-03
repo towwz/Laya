@@ -404,9 +404,12 @@ val buildSpeechNative by tasks.registering {
     val speechSource = project.file("native/speech")
     // Music recognition's result notification on macOS (UserNotifications), built alongside.
     val notifySource = project.file("native/notify/LayaNotify.swift")
+    // macOS Now Playing (media keys, Control Center, AirPods) and the output-device listener.
+    val nowPlayingSource = project.file("native/nowplaying/LayaNowPlaying.swift")
     val onWindows = targetOs == "windows" && !crossBuildingForWindows
     inputs.dir(speechSource)
     inputs.file(notifySource)
+    inputs.file(nowPlayingSource)
     inputs.property("target", targetOs)
     outputs.dir(outputDir)
     onlyIf {
@@ -457,6 +460,14 @@ val buildSpeechNative by tasks.registering {
                 notifySource.absolutePath,
             )
         }.result.get().assertNormalExitValue()
+        providers.exec {
+            commandLine(
+                findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
+                "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                "-o", File(outputDir, "liblaya_nowplaying.dylib").absolutePath,
+                nowPlayingSource.absolutePath,
+            )
+        }.result.get().assertNormalExitValue()
     }
 }
 
@@ -468,7 +479,11 @@ val buildSpeechNative by tasks.registering {
 val wireguardNativeDir = layout.buildDirectory.dir("native-wireguard/$targetOs")
 
 /** Go from PATH, or where Homebrew and the official installer put it (a Gradle daemon's PATH is often bare). */
-fun goBinary(): File? = findOnPath("go") ?: listOfNotNull(
+fun goBinary(): File? = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+    .filter(String::isNotBlank)
+    // Not findOnPath: it probes each tool with `--version`, which `go` does not take.
+    .map { File(it, if (hostIsWindows) "go.exe" else "go") }
+    .firstOrNull { it.isFile && it.canExecute() } ?: listOfNotNull(
     System.getenv("GOROOT")?.let { "$it/bin/go" },
     "/opt/homebrew/bin/go",
     "/usr/local/go/bin/go",
@@ -483,14 +498,13 @@ val buildWireGuardNative by tasks.registering {
     inputs.property("target", "$targetOs-$isArm64")
     outputs.dir(outputDir)
     onlyIf {
-        targetOs == "macos" && (goBinary() != null).also {
-            if (!it) {
-                check(!required) { "Go is required to build the WireGuard engine" }
-                logger.lifecycle("go not found — this macOS build will have no app VPN.")
-            }
+        // Required (CI): run anyway, so a missing Go fails below with a clear message.
+        targetOs == "macos" && (goBinary() != null || required).also {
+            if (!it) logger.lifecycle("go not found — this macOS build will have no app VPN.")
         }
     }
     doLast {
+        val go = goBinary() ?: error("Go is required to build the WireGuard engine (WireGuard/go.mod), and none was found")
         outputDir.mkdirs()
         providers.exec {
             workingDir = source
@@ -500,7 +514,7 @@ val buildWireGuardNative by tasks.registering {
             environment("MACOSX_DEPLOYMENT_TARGET", "11.0")
             environment("GOFLAGS", "-mod=readonly")
             commandLine(
-                goBinary()!!.absolutePath, "build", "-trimpath", "-buildvcs=false",
+                go.absolutePath, "build", "-trimpath", "-buildvcs=false",
                 "-ldflags=-s -w", "-buildmode=c-shared",
                 "-o", File(outputDir, "libytmuwg.dylib").absolutePath, ".",
             )
@@ -792,6 +806,17 @@ compose.desktop {
                         <false/>
                         <key>NSMicrophoneUsageDescription</key>
                         <string>Laya listens through the microphone when you search by voice or recognize a song.</string>
+                        <key>CFBundleURLTypes</key>
+                        <array>
+                            <dict>
+                                <key>CFBundleURLName</key>
+                                <string>com.music.laya</string>
+                                <key>CFBundleURLSchemes</key>
+                                <array>
+                                    <string>laya</string>
+                                </array>
+                            </dict>
+                        </array>
                         <key>NSSpeechRecognitionUsageDescription</key>
                         <string>Laya turns what you say into a search for songs, artists, albums and playlists.</string>
                     """.trimIndent()

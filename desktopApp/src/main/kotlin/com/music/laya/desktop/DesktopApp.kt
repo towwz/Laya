@@ -897,6 +897,8 @@ fun LayaDesktopApp() {
         }
         // Renews each session before it ends; a failure is a system notification.
         DesktopLosslessReminders.install(this)
+        // The iOS fork's scheduled cache clear, checked once a launch.
+        DesktopCacheCleaner.clearIfDue(this)
     }
     var sourceStatus by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val youtubeSourceEnabled = sourceConfigs.any {
@@ -999,6 +1001,8 @@ fun LayaDesktopApp() {
         liveQueue = DesktopQueue(songs, index = 0)
         preShuffleOrder = emptyList()
         playCurrent(startPlaying)
+        // The iOS fork's option: picking a song opens the full player.
+        if (startPlaying && com.music.laya.data.settings.IosCustomization.openPlayer.value) overlays.nowPlaying = true
     }
 
     /** Opens the Spotify sign-in window for an `sp_dc`, or closes the one already open. */
@@ -1090,6 +1094,7 @@ fun LayaDesktopApp() {
         }
         preShuffleOrder = if (shuffle) built.timeline.map(DesktopQueue::orderKey) else emptyList()
         playCurrent()
+        if (com.music.laya.data.settings.IosCustomization.openPlayer.value) overlays.nowPlaying = true
     }
 
     /** Moves within the queue, dropping whatever a forward jump passed over. */
@@ -1912,7 +1917,7 @@ fun LayaDesktopApp() {
     // The Windows half of the same idea. Linux has MPRIS above; on Windows this
     // is what the media keys and the volume flyout's card talk to.
     DisposableEffect(playbackEngine) {
-        DesktopWindowsMedia.start(
+        val mediaController =
             DesktopWindowsMedia.Controller(
                 onPlay = ::playFromUser,
                 onPause = ::pauseFromUser,
@@ -1925,9 +1930,14 @@ fun LayaDesktopApp() {
                         partySync.onLocalIntent()
                     }
                 },
-            ),
-        )
-        onDispose { DesktopWindowsMedia.stop() }
+            )
+        DesktopWindowsMedia.start(mediaController)
+        // macOS: the media keys, Control Center and AirPods, through MediaPlayer (DesktopMacMedia).
+        DesktopMacMedia.start(mediaController)
+        onDispose {
+            DesktopWindowsMedia.stop()
+            DesktopMacMedia.stop()
+        }
     }
 
     LaunchedEffect(playbackSpeed) { playbackEngine.setPlaybackSpeed(playbackSpeed) }
@@ -2031,6 +2041,16 @@ fun LayaDesktopApp() {
         }
     }
     val playback by playbackEngine.state.collectAsState()
+    // The iOS fork's Home layout: the listener's section order, hidden sections and pinned playlists.
+    val homeLayout by com.music.laya.data.settings.HomeLayoutPreferences.layout.collectAsState()
+    val laidOutHome = remember(homeState, homeLayout, activeAccountId) {
+        (homeState as? UiState.Success)?.let { UiState.Success(homeLayout.applyTo(it.data, DesktopHomeFeed.profileKey())) }
+            ?: homeState
+    }
+    LaunchedEffect(homeState) { (homeState as? UiState.Success)?.let { DesktopHomeFeed.shelves.value = it.data } }
+    // The iOS fork keeps the screen on while lyrics are up: here, the full player open and playing.
+    val keepAwake = overlays.nowPlaying && playback.isPlaying
+    LaunchedEffect(keepAwake) { DesktopScreenAwake.keep(keepAwake) }
     // The music video follows this engine's playhead — see DesktopMusicVideo.
     DesktopMusicVideo.playback = playbackEngine.state
 
@@ -2398,6 +2418,10 @@ fun LayaDesktopApp() {
     val systemArt by DesktopSystemArt.changes.collectAsState()
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, systemArt) {
         DesktopWindowsMedia.publish(playback)
+    }
+    // macOS extrapolates the elapsed time itself; re-published every few seconds so a seek lands.
+    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, systemArt, playback.positionMs / 5_000) {
+        DesktopMacMedia.publish(playback)
     }
     LaunchedEffect(systemArt) { mprisController.refreshArt() }
     // Refetched on opening the page rather than cached for the session: the
@@ -2768,6 +2792,44 @@ fun LayaDesktopApp() {
                 // OBS and other desktop capture tools can briefly interrupt focus/coroutines.
                 searchLoading = false
             }
+        }
+    }
+
+    // laya:// links from Shortcuts (DesktopUrlCommands): the iOS fork's Play / Search-and-play.
+    LaunchedEffect(Unit) {
+        DesktopUrlCommands.commands.collect { command ->
+            DesktopUrlCommands.consumed()
+            when (command) {
+                is DesktopUrlCommands.Command.Search -> {
+                    searchAddons = false
+                    editQuery(command.query)
+                    search()
+                }
+                is DesktopUrlCommands.Command.Play -> {
+                    val q = command.query
+                    if (q == null) {
+                        if (!playbackEngine.state.value.isPlaying) togglePlayPauseFromUser()
+                    } else {
+                        val rows = if (playbackMode.usesRegularYouTube) {
+                            runCatching { DesktopRegularYouTube.search(q) }.getOrDefault(emptyList())
+                        } else {
+                            DesktopMusicSources.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
+                        }
+                        fun firstSong(found: List<SearchResult>) =
+                            found.firstNotNullOfOrNull { (it as? SearchResult.TopTrack)?.song ?: (it as? SearchResult.Track)?.song }
+                        // YouTube Music can return no songs at all where it is restricted: ordinary YouTube then.
+                        (firstSong(rows) ?: if (playbackMode.usesRegularYouTube) null else {
+                            firstSong(runCatching { DesktopRegularYouTube.search(q) }.getOrDefault(emptyList()))
+                        })
+                            ?.let { playSong(it) }
+                            ?: DesktopTrackLog.log("url: nothing found to play")
+                    }
+                }
+                DesktopUrlCommands.Command.Pause -> if (playbackEngine.state.value.isPlaying) togglePlayPauseFromUser()
+                DesktopUrlCommands.Command.Next -> playNext()
+                DesktopUrlCommands.Command.Previous -> playPrevious()
+            }
+            DesktopWindowVisibility.show()
         }
     }
 
@@ -4835,7 +4897,7 @@ fun LayaDesktopApp() {
                             contentPadding = contentPadding,
                         )
                         destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
-                            state = homeState,
+                            state = laidOutHome,
                             listState = homeListState,
                             onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
                             onRetry = ::loadHome,
@@ -7245,6 +7307,8 @@ private fun DesktopSettingsScreen(
                         )
                     }
                 }
+                SettingsGroup(DesktopStrings["cz_lyrics_group", "Lyrics display"]) { DesktopLyricsCustomization() }
+                SettingsGroup(DesktopStrings["cz_player_group", "Player"]) { DesktopPlayerCustomization() }
             }
             if (section == DesktopSettingsSection.LANGUAGE) item {
                 SettingsGroup(DesktopStrings["language", "Language"]) {
@@ -7325,6 +7389,7 @@ private fun DesktopSettingsScreen(
                         DesktopArtistSignatures.clear()
                         imagesCleared = true
                     }
+                    DesktopCacheScheduleRow()
                 }
             }
             if (section == DesktopSettingsSection.CONNECTION) item {
@@ -7502,7 +7567,12 @@ private fun DesktopSettingsScreen(
                     }
                 }
             }
-            if (section == DesktopSettingsSection.HOME) item { DesktopHomeSettingsGroup() }
+            if (section == DesktopSettingsSection.HOME) item {
+                Column {
+                    DesktopHomeSettingsGroup()
+                    SettingsGroup(DesktopStrings["cz_home_sections", "Home sections"]) { DesktopHomeLayoutEditor() }
+                }
+            }
             if (section == DesktopSettingsSection.MISCELLANEOUS) item {
                 SettingsGroup(DesktopStrings["miscellaneous", "Miscellaneous"]) {
                     val hideAiSongs by AiSongs.hide.collectAsState()

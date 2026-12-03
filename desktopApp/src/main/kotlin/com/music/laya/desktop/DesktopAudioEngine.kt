@@ -97,9 +97,17 @@ class DesktopPlaybackEngine(
         // there; the plain `default` mixer follows the desktop's routing on its own under
         // PipeWire, so it needs no help.
         DesktopLinuxAudioWatcher.ensureStarted()
+        // macOS: CoreAudio says when the default output changes (AirPods connected, a display's speakers).
+        DesktopMacMedia.watchDevices()
         scope.launch {
             DesktopAudioDevices.changes.collect {
                 if (DesktopPlatform.isWindows) return@collect // its native side moves the stream itself
+                // Java Sound's default line on macOS stays on the device it was opened on: following
+                // the system default means reopening it on the new one.
+                if (DesktopPlatform.isMac && observedOutputDevice == DesktopAudioDevices.SYSTEM_DEFAULT) {
+                    commands += Command.Reconfigure
+                    return@collect
+                }
                 observedOutputDevice.let { chosen ->
                     if (chosen != DesktopAudioDevices.SYSTEM_DEFAULT &&
                         DesktopAudioDevices.mixerFor(chosen) == null
