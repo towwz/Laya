@@ -1,0 +1,130 @@
+name: Windows release
+
+# The fork's Windows release. Push a tag such as win-v1.9.7.1 and this builds the
+# installers, writes SHA256SUMS and drafts a GitHub release; publish the draft by
+# hand. The app looks only at win-v releases for its updates (DesktopUpdateChecker),
+# and installs the .msi after checking it against SHA256SUMS (DesktopUpdater).
+#
+# release.yml (tags v*.*.*) is the original's all-platform release and is not
+# started by these tags. macOS releases from the macos-port branch use mac-v tags.
+on:
+  push:
+    tags: ["win-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows · installer, msi, portable
+    runs-on: windows-latest
+    env:
+      LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+      SIGNATURE_API_URL: ${{ secrets.SIGNATURE_API_URL }}
+      LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+      LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+      LOSSLESS_USER_AGENT: ${{ vars.LOSSLESS_USER_AGENT }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      # Go builds laya-wg.exe, the WireGuard helper behind the VPN (desktopApp/native/wireguard).
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: desktopApp/native/wireguard/go.mod
+          cache-dependency-path: desktopApp/native/wireguard/go.sum
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: WiX Toolset 3
+        shell: pwsh
+        run: |
+          $url = "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip"
+          Invoke-WebRequest -Uri $url -OutFile wix.zip
+          Expand-Archive wix.zip -DestinationPath "$env:RUNNER_TEMP\wix"
+          "$env:RUNNER_TEMP\wix" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # The version in build.gradle.kts is the one the app reports and compares, so a tag that
+      # says something else would publish an update the app can never see as one.
+      - name: Work out the version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/.*extra\["layaVersionName"\] = "\(.*\)".*/\1/p' build.gradle.kts | head -1)
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME#win-v}" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match layaVersionName $version in build.gradle.kts"
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "Building $version"
+
+      - name: Tests
+        run: .\gradlew.bat :shared:jvmTest :desktopApp:test "-Playa.version=${{ steps.version.outputs.value }}"
+
+      - name: Build msi, exe and the app image
+        run: .\gradlew.bat :desktopApp:packageMsi :desktopApp:packageExe :desktopApp:createDistributable "-Playa.version=${{ steps.version.outputs.value }}"
+
+      - name: The analyser, models and VPN helper are in the jar
+        shell: bash
+        run: |
+          jar=$(ls desktopApp/build/compose/binaries/main/app/Laya/app/desktopApp*.jar)
+          jar tf "$jar" | grep -q 'native/laya_analysis.dll'
+          jar tf "$jar" | grep -q 'models/.*\.onnx'
+          jar tf "$jar" | grep -q 'native/laya_smtc.dll'
+          jar tf "$jar" | grep -q 'native/laya_speech.dll'
+          jar tf "$jar" | grep -q 'native/laya-wg.exe'
+
+      # File names the updater and the update dialog look for: -windows-x64.msi and
+      # -windows-x64-setup.exe, with SHA256SUMS beside them.
+      - name: Collect
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.value }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item desktopApp/build/compose/binaries/main/msi/*.msi "dist/Laya-$v-windows-x64.msi"
+          Copy-Item desktopApp/build/compose/binaries/main/exe/*.exe "dist/Laya-$v-windows-x64-setup.exe"
+          7z a -tzip -mx=5 "dist/Laya-$v-windows-x64-portable.zip" `
+            "desktopApp/build/compose/binaries/main/app/Laya/*" | Out-Null
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: SHA256SUMS
+        shell: bash
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laya-windows-release
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Laya ${{ steps.version.outputs.value }} for Windows
+          draft: true
+          files: dist/*
+          body: |
+            Laya ${{ steps.version.outputs.value }} for Windows, from the towwz/Laya fork of
+            [impin2rex/Laya](https://github.com/impin2rex/Laya) (GPL-3.0).
+
+            - `Laya-${{ steps.version.outputs.value }}-windows-x64-setup.exe`: installer
+            - `Laya-${{ steps.version.outputs.value }}-windows-x64.msi`: installer, also what in-app updates install
+            - `Laya-${{ steps.version.outputs.value }}-windows-x64-portable.zip`: no install
+            - `SHA256SUMS`: checksums

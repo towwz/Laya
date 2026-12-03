@@ -8,19 +8,21 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Looks at the repo's "latest release" on GitHub once per launch and says whether it is newer
- * than the running build. Installs that can be replaced in place are then updated by
- * [DesktopUpdater]; for the rest the dialog opens the installer in the browser.
+ * Looks at the repo's releases for this platform on GitHub once per launch and says whether the
+ * newest is newer than the running build. Installs that can be replaced in place are then updated
+ * by [DesktopUpdater]; for the rest the dialog opens the installer in the browser.
  *
- * GitHub's "latest" skips pre-releases and drafts, so a `-beta` desktop build is only ever
- * nudged toward a published release.
+ * Pre-releases and drafts are skipped, so a `-beta` desktop build is only ever nudged toward a
+ * published release.
  */
 internal object DesktopUpdateChecker {
 
@@ -34,7 +36,33 @@ internal object DesktopUpdateChecker {
         val assets: Map<String, String> = emptyMap(),
     )
 
-    private const val LATEST_RELEASE_URL = DesktopProject.LATEST_RELEASE_API
+    private const val RELEASES_URL = DesktopProject.RELEASES_API
+
+    /**
+     * The fork publishes each platform as its own release, told apart by the tag: win-v1.9.7.1 for
+     * Windows, mac-v… for macOS. A build only ever looks at its own platform's releases, so a newer
+     * macOS release is not offered to Windows. Null where this build has no releases of its own.
+     */
+    internal fun platformTagPrefix(): String? = when {
+        DesktopPlatform.isWindows -> "win-v"
+        DesktopPlatform.isMac -> "mac-v"
+        else -> null
+    }
+
+    /**
+     * The highest published release whose tag starts with [prefix], with its version. Drafts and
+     * pre-releases are skipped, as GitHub's own "latest" skips them.
+     */
+    internal fun newestFor(releases: List<JsonObject>, prefix: String): Pair<JsonObject, String>? =
+        releases
+            .filter { it["draft"]?.jsonPrimitive?.booleanOrNull != true }
+            .filter { it["prerelease"]?.jsonPrimitive?.booleanOrNull != true }
+            .mapNotNull { release ->
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                if (!tag.startsWith(prefix)) return@mapNotNull null
+                release to tag.removePrefix(prefix)
+            }
+            .reduceOrNull { best, next -> if (isNewer(next.second, best.second)) next else best }
 
     val currentVersion: String = System.getProperty("laya.version") ?: "1.9.7.1"
 
@@ -48,15 +76,16 @@ internal object DesktopUpdateChecker {
     }
 
     suspend fun check(): UpdateInfo? = runCatching {
-        val response = http.get(LATEST_RELEASE_URL) {
+        val response = http.get(RELEASES_URL) {
             header("Accept", "application/vnd.github+json")
         }
         if (!response.status.isSuccess()) return@runCatching null
-        val release = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        val releases = (json.parseToJsonElement(response.bodyAsText()) as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }
             ?: return@runCatching null
-        val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+        val (release, latest) = newestFor(releases, platformTagPrefix() ?: return@runCatching null)
+            ?: return@runCatching null
         val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val latest = tag.removePrefix("v")
         if (!isNewer(latest, currentVersion)) return@runCatching null
         UpdateInfo(
             version = latest,
