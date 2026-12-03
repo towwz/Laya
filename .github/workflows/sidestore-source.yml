@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   update:
-    # The macOS port's releases (…-mac.<n>) carry no iOS build to list.
-    if: ${{ !contains(github.event.release.tag_name || github.event.inputs.tag || '', '-mac.') }}
+    # The fork's desktop releases (mac-v…, win-v…) carry no iOS build to list.
+    if: ${{ !startsWith(github.event.release.tag_name || github.event.inputs.tag || '', 'mac-v') && !startsWith(github.event.release.tag_name || github.event.inputs.tag || '', 'win-v') }}
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Repository

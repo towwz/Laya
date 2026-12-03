@@ -35,28 +35,41 @@ class DesktopUpdaterTest {
     }
 }
 
-/** The port's own versions (`<upstream>-mac.<n>`) against each other and against plain ones. */
+/** The fork's per-platform releases: four-part versions, mac-v tags for this build. */
 class DesktopPortVersionTest {
     private fun newer(latest: String, current: String) = DesktopUpdateChecker.isNewer(latest, current)
 
+    private fun release(tag: String, draft: Boolean = false, pre: Boolean = false) =
+        kotlinx.serialization.json.buildJsonObject {
+            put("tag_name", kotlinx.serialization.json.JsonPrimitive(tag))
+            put("draft", kotlinx.serialization.json.JsonPrimitive(draft))
+            put("prerelease", kotlinx.serialization.json.JsonPrimitive(pre))
+        }
+
     @kotlin.test.Test
-    fun portRevisionsCountUp() {
-        kotlin.test.assertTrue(newer("1.9.7-mac.2", "1.9.7-mac.1"))
-        kotlin.test.assertTrue(newer("1.9.8-mac.1", "1.9.7-mac.9"))
-        kotlin.test.assertTrue(newer("1.9.7-mac.1", "1.9.7"))
-        kotlin.test.assertTrue(newer("1.9.10-mac.1", "1.9.9-mac.4"))
+    fun forkCountsUp() {
+        kotlin.test.assertTrue(newer("1.9.7.2", "1.9.7.1"))
+        kotlin.test.assertTrue(newer("1.9.8.1", "1.9.7.9"))
+        kotlin.test.assertTrue(newer("1.9.7.1", "1.9.7"))
+        kotlin.test.assertFalse(newer("1.9.7.1", "1.9.7.1"))
+        kotlin.test.assertFalse(newer("1.9.7", "1.9.7.1"))
     }
 
     @kotlin.test.Test
-    fun sameOrOlderIsNotAnUpdate() {
-        kotlin.test.assertFalse(newer("1.9.7-mac.1", "1.9.7-mac.1"))
-        kotlin.test.assertFalse(newer("1.9.7-mac.1", "1.9.7-mac.2"))
-        kotlin.test.assertFalse(newer("1.9.7", "1.9.7-mac.1"))
+    fun onlyThisPlatformsPublishedReleasesCount() {
+        val releases = listOf(
+            release("win-v1.9.7.5"),
+            release("mac-v1.9.7.1"),
+            release("mac-v1.9.7.3", draft = true),
+            release("mac-v1.9.7.2"),
+            release("v1.9.9"),
+        )
+        kotlin.test.assertEquals("1.9.7.2", DesktopUpdateChecker.newestFor(releases, "mac-v")?.second)
+        kotlin.test.assertEquals("1.9.7.5", DesktopUpdateChecker.newestFor(releases, "win-v")?.second)
     }
 
     @kotlin.test.Test
-    fun updatesComeFromThePortsOwnReleases() {
-        kotlin.test.assertTrue(DesktopUpdateChecker.releasesRepo.isNotBlank())
+    fun updatesComeFromTheForksOwnReleases() {
         kotlin.test.assertFalse(DesktopUpdateChecker.releasesRepo.startsWith("impin2rex/"))
     }
 }

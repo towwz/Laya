@@ -1,14 +1,16 @@
 name: macOS arm64 release (app VPN port)
 
-# A tag `v<upstream>-mac.<n>` (e.g. v1.9.7-mac.1) builds, tests and publishes a GitHub Release with
-# the dmg, the zip the in-app updater installs, and SHA256SUMS. Or run it by hand for an existing tag.
+# The fork's macOS release. Push a tag such as mac-v1.9.7.1 and this tests, builds and drafts a GitHub
+# release with the dmg, the zip the in-app updater installs, and SHA256SUMS; publish the draft by hand.
+# The app looks only at mac-v releases for its updates (DesktopUpdateChecker), as the Windows build
+# (laya-ko-vpn, windows-release.yml) looks only at win-v ones.
 on:
   push:
-    tags: ['v*-mac.*']
+    tags: ['mac-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (v<upstream>-mac.<n>), already pushed'
+        description: 'Tag to release (mac-v<upstream>.<n>), already pushed'
         required: true
 
 permissions:
@@ -33,12 +35,10 @@ jobs:
     - name: Version from the tag
       id: version
       run: |
-        case "$TAG" in
-          v*-mac.[0-9]*) ;;
-          *) echo "Tag must look like v1.9.7-mac.1 (got $TAG)" >&2; exit 1;;
-        esac
-        echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
-        echo "Releasing ${TAG#v}"
+        v="${TAG#mac-v}"
+        echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Tag must look like mac-v1.9.7.1 (got $TAG)" >&2; exit 1; }
+        echo "value=$v" >> "$GITHUB_OUTPUT"
+        echo "Releasing $v"
 
     - name: No WireGuard profiles or keys in the repository
       run: bash scripts/check-no-wireguard-secrets.sh
@@ -111,6 +111,7 @@ jobs:
         if gh release view "$TAG" >/dev/null 2>&1; then
           gh release upload "$TAG" dist/* --clobber
         else
+          # A draft, published by hand once checked (as the Windows release does).
           gh release create "$TAG" dist/* --title "Laya $v for macOS" \
-            --notes-file .github/release/macos-notes.md --latest
+            --notes-file .github/release/macos-notes.md --draft
         fi

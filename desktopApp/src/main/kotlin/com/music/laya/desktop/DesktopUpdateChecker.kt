@@ -9,6 +9,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -42,7 +43,31 @@ internal object DesktopUpdateChecker {
     val releasesRepo: String = System.getProperty("laya.releases")?.takeIf { it.matches(Regex("[\\w.-]+/[\\w.-]+")) }
         ?: "towwz/Laya"
 
-    private val LATEST_RELEASE_URL = "https://api.github.com/repos/$releasesRepo/releases/latest"
+    /** The most recent releases of every platform; [check] keeps this platform's own. */
+    private val RELEASES_URL = "https://api.github.com/repos/$releasesRepo/releases?per_page=30"
+
+    /**
+     * The fork publishes each platform as its own release, told apart by the tag (the rule the
+     * Windows build on laya-ko-vpn set): win-v1.9.7.1 for Windows, mac-v1.9.7.1 for macOS. A build
+     * looks only at its own platform's releases. Null where this build has no releases of its own.
+     */
+    internal fun platformTagPrefix(): String? = when {
+        DesktopPlatform.isWindows -> "win-v"
+        DesktopPlatform.isMac -> "mac-v"
+        else -> null
+    }
+
+    /** The highest published release whose tag starts with [prefix], with its version; drafts and pre-releases skipped. */
+    internal fun newestFor(releases: List<JsonObject>, prefix: String): Pair<JsonObject, String>? =
+        releases
+            .filter { it["draft"]?.jsonPrimitive?.booleanOrNull != true }
+            .filter { it["prerelease"]?.jsonPrimitive?.booleanOrNull != true }
+            .mapNotNull { release ->
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                if (!tag.startsWith(prefix)) return@mapNotNull null
+                release to tag.removePrefix(prefix)
+            }
+            .reduceOrNull { best, next -> if (isNewer(next.second, best.second)) next else best }
 
     val currentVersion: String = System.getProperty("laya.version") ?: "1.9.7"
 
@@ -56,15 +81,16 @@ internal object DesktopUpdateChecker {
     }
 
     suspend fun check(): UpdateInfo? = runCatching {
-        val response = http.get(LATEST_RELEASE_URL) {
+        val response = http.get(RELEASES_URL) {
             header("Accept", "application/vnd.github+json")
         }
         if (!response.status.isSuccess()) return@runCatching null
-        val release = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        val releases = (json.parseToJsonElement(response.bodyAsText()) as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { it as? JsonObject }
             ?: return@runCatching null
-        val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+        val (release, latest) = newestFor(releases, platformTagPrefix() ?: return@runCatching null)
+            ?: return@runCatching null
         val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-        val latest = tag.removePrefix("v")
         if (!isNewer(latest, currentVersion)) return@runCatching null
         UpdateInfo(
             version = latest,
@@ -107,15 +133,8 @@ internal object DesktopUpdateChecker {
 
     private class Parsed(val parts: List<Int>, val preRelease: Boolean)
 
-    /** The port's own revision of an upstream version: `1.9.7-mac.3` is 1.9.7, port release 3. */
-    private val PORT_REVISION = Regex("""-mac\.(\d+)$""")
-
+    /** `1.9.7.1`: the upstream release (1.9.7), then the fork's own count, compared as a fourth number. */
     private fun parse(raw: String): Parsed {
-        PORT_REVISION.find(raw)?.let { port ->
-            val base = raw.substring(0, port.range.first).split('.').map { it.toIntOrNull() ?: 0 }
-            // A release, not a pre-release: the revision is a fourth number after the upstream three.
-            return Parsed(base.padEnd(3) + port.groupValues[1].toInt(), preRelease = false)
-        }
         val dash = raw.indexOf('-')
         val base = if (dash >= 0) raw.substring(0, dash) else raw
         return Parsed(base.split('.').map { it.toIntOrNull() ?: 0 }.padEnd(3), dash >= 0)
