@@ -15,6 +15,14 @@ internal class DesktopAudioSink {
 
     private var windowsBufferBytes = 0
 
+    /** The interface the samples are written through, while the output is open; null while it is not. */
+    val outputApi: String?
+        get() = when {
+            windowsOutput -> "WASAPI (shared)"
+            line != null -> "Java Sound (javax.sound)"
+            else -> null
+        }
+
     /** The selection for which [line] was opened, including the blank system-default choice. */
     private var openedForSelection: String? = null
 
