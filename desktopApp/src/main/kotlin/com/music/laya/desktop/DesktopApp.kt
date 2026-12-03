@@ -5758,8 +5758,7 @@ private fun DesktopSidebar(
                 }
                 if (visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
                     item {
-                        Text(
-                            "Your playlists will appear here",
+                        Text(DesktopStrings.literal("Your playlists will appear here"),
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
                             color = DesktopSecondary.copy(alpha = 0.68f),
                             style = MaterialTheme.typography.bodySmall,
@@ -5796,6 +5795,8 @@ private fun DesktopSidebarItem(
     onHide: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val label = DesktopStrings.literal(label)
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -7071,7 +7072,11 @@ private fun DesktopSettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."],
+                        if (DesktopWebCheck.supported) {
+                            DesktopStrings["lossless_verify_window_hint", "Complete the Cloudflare check in the window Laya opened. Laya finishes by itself."]
+                        } else {
+                            DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
+                        },
                         color = DesktopSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -9240,6 +9245,8 @@ private fun DesktopEmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVect
 /** A titled block of settings rows. */
 @Composable
 private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
     val query = LocalSettingsQuery.current
     // A group whose own name matches shows whole; otherwise only its matching rows do, and the
     // heading goes with them when none are left.
@@ -9306,6 +9313,9 @@ private fun settingsRowVisible(title: String, subtitle: String = ""): Boolean {
 /** A settings row that opens something rather than toggling it. */
 @Composable
 private fun SettingsNavigationRow(title: String, subtitle: String, onClick: () -> Unit) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
+    val subtitle = DesktopStrings.literal(subtitle)
     if (!settingsRowVisible(title, subtitle)) return
     Row(
         Modifier
@@ -9372,6 +9382,9 @@ internal fun DesktopBareSlider(
 
 @Composable
 private fun SettingsToggle(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
+    val subtitle = DesktopStrings.literal(subtitle)
     if (!settingsRowVisible(title, subtitle)) return
     Row(
         Modifier
@@ -9479,6 +9492,9 @@ private fun SettingsRow(
     status: Pair<String, Color>? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
+    val subtitle = DesktopStrings.literal(subtitle)
     if (!settingsRowVisible(title, subtitle)) return
     Row(
         Modifier

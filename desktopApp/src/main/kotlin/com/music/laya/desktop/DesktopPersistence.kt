@@ -11,8 +11,15 @@ import java.util.UUID
 import java.util.prefs.Preferences
 
 /** Small OS-backed store for desktop state; no Android Context is required. */
+/**
+ * The preferences node. Tests run on their own (`laya.prefs.node`), so they neither read the
+ * listener's choices (language, app VPN) nor write over them.
+ */
+internal val DESKTOP_PREFS_NODE: String = System.getProperty("laya.prefs.node") ?: "com.music.laya.desktop"
+
 class DesktopPersistence {
-    internal val preferences = Preferences.userRoot().node("com.music.laya.desktop")
+
+    internal val preferences = Preferences.userRoot().node(DESKTOP_PREFS_NODE)
     private val sourceJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true

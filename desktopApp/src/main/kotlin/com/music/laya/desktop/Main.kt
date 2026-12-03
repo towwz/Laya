@@ -35,6 +35,9 @@ fun main() {
     // routing, DNS gate and proxy login (DesktopNetwork). With the VPN on, nothing leaves directly.
     DesktopNetwork.install()
     DesktopWireGuard.startIfEnabled()
+    // The chosen language, before anything is drawn: the player's own resources read the JVM locale
+    // once, so a later pick of it left half the app in the system's language after a restart.
+    DesktopStrings.install()
     // laya:// links (Shortcuts' "Open URL"); registered before the window so a launching link lands.
     DesktopUrlCommands.install()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
@@ -52,7 +55,7 @@ fun main() {
     // kept under their own keys in the same store.
     com.music.laya.data.settings.IosCustomization.install(
         settings = appStore,
-        defaultLanguage = if (java.util.Locale.getDefault().language == "ko") "ko" else "en",
+        defaultLanguage = if (DesktopStrings.resolvedTag().startsWith("ko")) "ko" else "en",
         keyPrefix = "desktop_",
     )
     // The player is the phone's, from the shared UI module; this is what it reads underneath.

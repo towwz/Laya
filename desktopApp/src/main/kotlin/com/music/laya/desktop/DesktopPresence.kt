@@ -15,7 +15,7 @@ import java.util.prefs.Preferences
  */
 internal object DesktopPresence {
     private const val KEY_INSTALL_ID = "presence_install_id"
-    private val preferences = Preferences.userRoot().node("com.music.laya.desktop")
+    private val preferences = Preferences.userRoot().node(DESKTOP_PREFS_NODE)
 
     fun install() {
         val presence = Presence(PresencePlatform.Pc, installId())

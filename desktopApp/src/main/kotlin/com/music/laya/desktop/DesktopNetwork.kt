@@ -89,7 +89,11 @@ object DesktopNetwork {
 
     /** Saves and applies the listener's choice. Turning VPN on blocks until the engine reports in. */
     fun setMode(newMode: Mode) {
-        DesktopPersistence().saveString(KEY_MODE, newMode.name)
+        DesktopPersistence().apply {
+            saveString(KEY_MODE, newMode.name)
+            // Written through before the relaunch that follows.
+            runCatching { preferences.flush() }
+        }
         applyMode(newMode)
     }
 
@@ -177,6 +181,15 @@ object DesktopNetwork {
             if (requestingPort != r.port) return null
             return credentials
         }
+    }
+
+    /**
+     * The tunnel's loopback port and login, for a native component that must take the same route
+     * (the lossless check's WebKit window). Null unless the tunnel is up. Never log it.
+     */
+    internal fun tunnelLogin(): Pair<Int, PasswordAuthentication>? {
+        val r = route as? Route.Tunnel ?: return null
+        return credentials?.let { r.port to it }
     }
 
     /** The authenticator to hand to java.net.http clients (they do not read the default one). */

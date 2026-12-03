@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
@@ -103,6 +104,33 @@ internal fun DesktopVpnSettings(onRelaunch: () -> Unit) {
         }
         if (running == DesktopNetwork.Mode.VPN && state is DesktopWireGuard.State.Failed) {
             SmallButton(DesktopStrings["vpn_retry", "Try again"]) { DesktopWireGuard.restart() }
+        }
+
+        // Where Laya's traffic comes out: asked over the app's own route, so with the VPN on it is
+        // the tunnel's exit, and a failure means nothing gets out at all.
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var check by remember { mutableStateOf<Pair<String, Color>?>(null) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallButton(DesktopStrings["vpn_check", "Check connection"]) {
+                check = DesktopStrings["vpn_checking", "Checking…"] to DesktopSecondary
+                scope.launch {
+                    check = DesktopConnectionCheck.run().fold(
+                        onSuccess = { exit ->
+                            DesktopStrings.format(
+                                "vpn_check_result", exit.ip, exit.countryName, exit.millis,
+                                fallback = "Exit %1\$s · %2\$s · %3\$d ms",
+                            ) + (if (DesktopNetwork.vpnActive) " · " + DesktopStrings["vpn_check_tunnel", "through WireGuard"] else "") to VpnGreen
+                        },
+                        onFailure = {
+                            (if (DesktopNetwork.vpnActive) DesktopStrings["vpn_check_blocked", "No connection: Laya is offline (nothing leaves outside the tunnel)"]
+                            else DesktopStrings["vpn_check_failed", "No connection"]) to VpnRed
+                        },
+                    )
+                }
+            }
+        }
+        check?.let { (text, color) ->
+            Text(text, color = color, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
         }
 
         // Mode
@@ -340,4 +368,35 @@ internal fun relaunchLaya(beforeExit: () -> Unit) {
     }
     beforeExit()
     kotlin.system.exitProcess(0)
+}
+
+/** The address and country the internet sees Laya's traffic come from, over the app's own route. */
+internal object DesktopConnectionCheck {
+    data class Exit(val ip: String, val country: String, val countryName: String, val millis: Long)
+
+    private val http by lazy {
+        DesktopNetwork.javaHttpClient().connectTimeout(java.time.Duration.ofSeconds(10)).build()
+    }
+
+    suspend fun run(): Result<Exit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val started = System.nanoTime()
+            val response = http.send(
+                java.net.http.HttpRequest.newBuilder(java.net.URI("https://www.cloudflare.com/cdn-cgi/trace"))
+                    .timeout(java.time.Duration.ofSeconds(15)).GET().build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString(),
+            )
+            check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
+            val fields = parse(response.body())
+            val ip = fields["ip"] ?: error("no address in the answer")
+            val country = fields["loc"].orEmpty()
+            val locale = java.util.Locale.forLanguageTag(DesktopStrings.resolvedTag())
+            val name = if (country.length == 2) java.util.Locale.of("", country).getDisplayCountry(locale).ifBlank { country } else country
+            Exit(ip, country, name, (System.nanoTime() - started) / 1_000_000)
+        }
+    }
+
+    /** Cloudflare's trace: one `key=value` per line. */
+    internal fun parse(body: String): Map<String, String> =
+        body.lineSequence().mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
 }

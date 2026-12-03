@@ -41,6 +41,9 @@ object DesktopStrings {
         DesktopLanguage("zh-Hant", "繁體中文"),
     )
 
+    /** Upstream's plain-English copy in the current language; see [literal]. Declared before init. */
+    @Volatile private var literals: Map<String, String> = emptyMap()
+
     /** The JVM's locale as the process started, before any pick here replaced it. */
     private val systemLocale: Locale = Locale.getDefault()
 
@@ -54,10 +57,9 @@ object DesktopStrings {
     /** The stored choice: a tag, or blank for the system's own language. */
     val language: StateFlow<String> = _language
 
-    init {
-        current = catalogue(resolvedTag())
-        applyToJvm()
-    }
+
+    /** From main, before any window: the JVM locale must be set before Compose first reads it. */
+    fun install() = Unit
 
     /**
      * The shared player UI (desktopUi's Compose resources) reads the JVM locale, not this choice:
@@ -72,8 +74,9 @@ object DesktopStrings {
     }
 
     /** Which catalogue is actually in use, after the system default is resolved. */
-    fun resolvedTag(): String {
-        val chosen = _language.value
+    fun resolvedTag(): String = resolvedTag(_language.value)
+
+    private fun resolvedTag(chosen: String): String {
         // Migrate legacy single "zh" (Simplified) to explicit script tag.
         if (chosen.isNotBlank()) {
             if (chosen == "zh") return "zh-Hans"
@@ -106,10 +109,31 @@ object DesktopStrings {
         else -> load(tag) + load("desktop-$tag")
     }
 
+    /**
+     * Upstream's plain-English UI copy (labels written as literals, not keys), in the chosen
+     * language when `literals-<tag>.tsv` has the sentence; otherwise as written.
+     */
+    fun literal(english: String): String = literals[english] ?: english
+
+    private fun loadLiterals(tag: String): Map<String, String> = runCatching {
+        val stream = DesktopStrings::class.java.getResourceAsStream("/strings/literals-$tag.tsv") ?: return@runCatching emptyMap()
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.filter { it.isNotBlank() && !it.startsWith("#") && '\t' in it }
+                .associate { line -> line.substringBefore('\t') to line.substringAfter('\t') }
+        }
+    }.getOrDefault(emptyMap())
+
     fun setLanguage(tag: String) {
-        DesktopPersistence().saveString(KEY_LANGUAGE, tag)
+        DesktopPersistence().apply {
+            saveString(KEY_LANGUAGE, tag)
+            // Written through at once: a relaunch (the app VPN's) or a quick quit lost it otherwise.
+            runCatching { preferences.flush() }
+        }
+        // The shared code's own language (the iOS fork's Korean/English copy) follows.
+        com.music.laya.data.settings.IosCustomization.setLanguage(if (resolvedTag(tag).startsWith("ko")) "ko" else "en")
         _language.value = tag
         current = catalogue(resolvedTag())
+        literals = loadLiterals(resolvedTag())
         applyToJvm()
     }
 
@@ -196,7 +220,8 @@ object DesktopStrings {
                 put(name, unescape(node.textContent.orEmpty()))
             }
         }
-    }.getOrDefault(emptyMap())
+    }.onFailure { DesktopTrackLog.log("language: $tag.xml could not be read: ${it.javaClass.simpleName}: ${it.message}") }
+        .getOrDefault(emptyMap())
 
     /**
      * A catalogue value as the UI should read it.
@@ -213,6 +238,19 @@ object DesktopStrings {
     private val UNICODE_ESCAPE = Regex("""\\u([0-9a-fA-F]{4})""")
 
     internal const val KEY_LANGUAGE = "app_language"
+
+    // Last in the object, after every property it reads (UNICODE_ESCAPE above): placed at the top,
+    // it ran first, the regex was still null, every catalogue failed to parse, and a restart came
+    // up in English whatever language had been chosen.
+    init {
+        current = catalogue(resolvedTag())
+        literals = loadLiterals(resolvedTag())
+        applyToJvm()
+        DesktopTrackLog.log(
+            "language: ${_language.value.ifBlank { "system" }} → ${resolvedTag()} " +
+                "(${current.size} strings, ${literals.size} literals, thread ${Thread.currentThread().name})",
+        )
+    }
 }
 
 /** One entry in the language picker. */

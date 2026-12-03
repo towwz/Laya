@@ -650,6 +650,9 @@ private fun DesktopDialogFrame(onDismiss: () -> Unit, content: @Composable () ->
 
 @Composable
 private fun DialogHeading(title: String, subtitle: String) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
+    val subtitle = DesktopStrings.literal(subtitle)
     Text(
         title,
         style = MaterialTheme.typography.titleMedium,
@@ -669,6 +672,8 @@ private fun DialogHeading(title: String, subtitle: String) {
 
 @Composable
 private fun DialogSectionHeading(text: String) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val text = DesktopStrings.literal(text)
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
@@ -695,6 +700,9 @@ private fun DialogAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val label = DesktopStrings.literal(label)
+    val subtitle = DesktopStrings.literal(subtitle)
     Row(
         Modifier
             .fillMaxWidth()

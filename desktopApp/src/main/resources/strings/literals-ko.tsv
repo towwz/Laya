@@ -1,0 +1,74 @@
+# Upstream's plain-English UI copy → Korean (DesktopStrings.literal). English <TAB> Korean.
+ACTIVITY	활동
+Account	계정
+Accounts	계정
+Add a source	소스 추가
+Automatically calculates transition timing without a slider	슬라이더 없이 전환 시점을 자동으로 계산합니다
+Away	자리 비움
+Brand account	브랜드 계정
+Calculates timing and blends transitions from the tracks	곡을 분석해 전환 시점을 정하고 자연스럽게 섞습니다
+Checking…	확인 중…
+Clear image cache	이미지 캐시 삭제
+Clear song cache	곡 캐시 삭제
+Connected	연결됨
+Delete playlist	플레이리스트 삭제
+Dislike	싫어요
+Downloads	다운로드
+Everyone hears the same song at the same moment	모두가 같은 곡을 같은 순간에 듣습니다
+Explore	둘러보기
+Frees space used by album artwork	앨범 아트가 차지한 공간을 비웁니다
+Frees space used by downloaded audio	내려받은 오디오가 차지한 공간을 비웁니다
+HOST CONTROLS	호스트 조작
+History	기록
+Host	호스트
+Image cache cleared	이미지 캐시를 삭제했습니다
+Song cache cleared	곡 캐시를 삭제했습니다
+Join this party?	이 파티에 참여할까요?
+LISTENING	듣는 중
+Library	보관함
+Like	좋아요
+Local Music	로컬 음악
+Local music folder	로컬 음악 폴더
+More	더보기
+NOW PLAYING	지금 재생 중
+Native vibrancy could not be attached	창 반투명 효과를 적용하지 못했습니다
+Needs Windows 11 version 22H2 or later	Windows 11 22H2 이상이 필요합니다
+New playlist	새 플레이리스트
+No playlists on this computer yet. Make one and this track goes straight into it.	이 컴퓨터에 플레이리스트가 아직 없습니다. 하나 만들면 이 곡이 바로 들어갑니다.
+No playlists on this computer yet. Sign in to see the ones on your account.	이 컴퓨터에 플레이리스트가 아직 없습니다. 로그인하면 계정의 플레이리스트가 보입니다.
+No playlists yet. Make one and this song goes straight into it.	플레이리스트가 아직 없습니다. 하나 만들면 이 곡이 바로 들어갑니다.
+None. Lyrics will not be fetched.	없음. 가사를 가져오지 않습니다.
+Nothing this month. Play some music and it will fill up.	이번 달 기록이 없습니다. 음악을 들으면 채워집니다.
+Off	끔
+On this computer	이 컴퓨터
+On your account	내 계정
+PARTY CODE	파티 코드
+Personal	개인
+Play some music and your Replay will build itself.	음악을 들으면 Replay가 저절로 만들어집니다.
+Prefer an add-on's immersive mix and decode E-AC-3 with FFmpeg	애드온의 공간 음향 믹스를 우선하고 E-AC-3를 FFmpeg로 디코딩합니다
+Radio	라디오
+Recognize	음악 인식
+Remove from liked	좋아요 취소
+Rename playlist	플레이리스트 이름 변경
+Revert to original	원본으로 되돌리기
+Save	저장
+Saved on this computer	이 컴퓨터에 저장됨
+Saved to your YouTube Music account	YouTube Music 계정에 저장됨
+Search	검색
+Settings	설정
+Setup required	설정 필요
+Sign in with Google in a Laya window, then choose "Use this profile".	Laya 창에서 Google로 로그인한 뒤 “이 프로필 사용”을 고르세요.
+Sign in with Spotify	Spotify로 로그인
+Skipped at this audio quality	이 음질에서는 건너뜀
+Sleep timer	취침 타이머
+Solid, as the rest of the app	앱의 다른 부분처럼 단색
+Someone	누군가
+Start a room or join friends with a six-character code	방을 만들거나 여섯 글자 코드로 친구와 함께하세요
+Switch account	계정 전환
+Test	테스트
+UP NEXT	다음 곡
+Undo dislike	싫어요 취소
+Upgrade quality	음질 높이기
+Use built-in	내장 서버 사용
+Who can see it	공개 범위
+Your playlists will appear here	내 플레이리스트가 여기에 표시됩니다

@@ -226,6 +226,9 @@ internal fun DesktopListenBrainzTokenDialog(onDismiss: () -> Unit) {
 
 @Composable
 private fun DialogHeading(title: String, message: String, isError: Boolean = false) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val title = DesktopStrings.literal(title)
+    val message = DesktopStrings.literal(message)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = panelInset(22.dp), vertical = 18.dp),
         horizontalAlignment = if (LocalDesktopPanelIsPage.current) Alignment.Start else Alignment.CenterHorizontally,

@@ -829,6 +829,8 @@ private fun DesktopMenuRow(
     busy: Boolean = false,
     onClick: () -> Unit,
 ) {
+    // Upstream passes some copy here as plain English; translated when the language has it.
+    val label = DesktopStrings.literal(label)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Row(

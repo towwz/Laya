@@ -124,6 +124,15 @@ internal object DesktopLossless {
      */
     suspend fun verify(kind: DesktopSourceKind) {
         val provider = provider(kind)
+        // macOS 14+: in Laya's own WebKit window, on the app's own route (the iOS fork's way). The
+        // listener's browser is outside the app VPN, so with the VPN on it is never used.
+        if (DesktopWebCheck.supported) return verifyInApp(provider)
+        check(!DesktopNetwork.vpnActive) {
+            DesktopStrings[
+                "lossless_verify_needs_macos14",
+                "With the app VPN on, verification needs macOS 14 or later (your browser would check outside the tunnel)",
+            ]
+        }
         val grant = CompletableDeferred<String>()
         // Only the page this call served knows it; any other request to the port is ignored.
         val token = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -159,6 +168,20 @@ internal object DesktopLossless {
         } finally {
             server.stop(1)
         }
+    }
+
+    private suspend fun verifyInApp(provider: com.music.laya.data.sources.lossless.LosslessProvider) {
+        val challenge = provider.session.verificationUrl()
+        if (challenge.isEmpty()) return
+        DesktopTrackLog.log("${provider.label}: verification opened in Laya's window${if (DesktopNetwork.vpnActive) " (through the app VPN)" else ""}")
+        val answer = withTimeout(VERIFY_TIMEOUT_MS) {
+            DesktopWebCheck.run(challenge, DesktopStrings.format("lossless_verify_title", provider.label, fallback = "Verify %1\$s"))
+        } ?: error(DesktopStrings["lossless_verify_closed", "The check window was closed before it finished"])
+        val grant = com.music.laya.data.sources.lossless.ZarzSession.grantFrom(answer)
+            ?: answer.takeIf { it.startsWith("gr_") }
+            ?: error("The check did not hand back a grant")
+        provider.session.completeGrant(grant)
+        DesktopTrackLog.log("${provider.label}: verified")
     }
 
     private fun verifyPage(label: String, challenge: String, token: String): String {

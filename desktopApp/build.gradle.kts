@@ -178,6 +178,11 @@ val appVpnJvmProperties = mapOf(
 tasks.withType<Test> {
     systemProperty("java.awt.headless", "true")
     appVpnJvmProperties.forEach { (key, value) -> systemProperty(key, value) }
+    // Preferences of their own: the listener's language, app VPN mode and library stay untouched.
+    systemProperty("laya.prefs.node", "com.music.laya.desktop.test")
+    // An English JVM wherever the tests run (CI is; a Korean Mac otherwise resolves "system" to ko).
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
     // Network-dependent tests (DesktopRegularYouTubeLiveTest) run only when asked for.
     systemProperty("laya.liveTests", providers.gradleProperty("laya.liveTests").getOrElse("false"))
 }
@@ -406,10 +411,13 @@ val buildSpeechNative by tasks.registering {
     val notifySource = project.file("native/notify/LayaNotify.swift")
     // macOS Now Playing (media keys, Control Center, AirPods) and the output-device listener.
     val nowPlayingSource = project.file("native/nowplaying/LayaNowPlaying.swift")
+    // The Tidal/Qobuz check in Laya's own WebKit window, through the app VPN.
+    val webCheckSource = project.file("native/webcheck/LayaWebCheck.swift")
     val onWindows = targetOs == "windows" && !crossBuildingForWindows
     inputs.dir(speechSource)
     inputs.file(notifySource)
     inputs.file(nowPlayingSource)
+    inputs.file(webCheckSource)
     inputs.property("target", targetOs)
     outputs.dir(outputDir)
     onlyIf {
@@ -466,6 +474,14 @@ val buildSpeechNative by tasks.registering {
                 "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
                 "-o", File(outputDir, "liblaya_nowplaying.dylib").absolutePath,
                 nowPlayingSource.absolutePath,
+            )
+        }.result.get().assertNormalExitValue()
+        providers.exec {
+            commandLine(
+                findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
+                "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                "-o", File(outputDir, "liblaya_webcheck.dylib").absolutePath,
+                webCheckSource.absolutePath,
             )
         }.result.get().assertNormalExitValue()
     }
