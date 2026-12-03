@@ -73,6 +73,9 @@ import com.music.laya.data.model.UserPlaylist
 import com.music.laya.ui.components.contextClick
 import com.music.laya.ui.icons.LayaIcons
 
+/** From how many playlists the picker offers its search field. */
+private const val PICKER_SEARCH_FROM = 6
+
 /** Where a track goes: one of the account's playlists, a local one, or a new one. */
 @Composable
 internal fun DesktopPlaylistDialog(
@@ -91,6 +94,8 @@ internal fun DesktopPlaylistDialog(
     onDismiss: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(songs.isEmpty()) }
+    // The iOS fork's picker search: a long list of playlists narrowed by name.
+    var filter by remember { mutableStateOf("") }
 
     DesktopDialogFrame(onDismiss = onDismiss) {
         if (creating) {
@@ -129,7 +134,19 @@ internal fun DesktopPlaylistDialog(
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
             )
         }
-        val account = if (canUseAccount) accountPlaylists else emptyList()
+        val offered = (if (canUseAccount) accountPlaylists.size else 0) + localPlaylists.size
+        if (offered > PICKER_SEARCH_FROM) {
+            androidx.compose.material3.OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                singleLine = true,
+                placeholder = { Text(DesktopStrings["cz_search_playlists", "Search playlists"]) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+            )
+        }
+        fun matches(title: String) = filter.isBlank() || title.contains(filter.trim(), ignoreCase = true)
+        val account = if (canUseAccount) accountPlaylists.filter { matches(it.title) } else emptyList()
+        val localPlaylists = localPlaylists.filter { matches(it.title) }
         when {
             busy && account.isEmpty() && localPlaylists.isEmpty() -> Box(
                 Modifier.fillMaxWidth().height(96.dp),
@@ -139,6 +156,7 @@ internal fun DesktopPlaylistDialog(
             }
             account.isEmpty() && localPlaylists.isEmpty() -> Text(
                 when {
+                    filter.isNotBlank() -> DesktopStrings["cz_no_match", "No playlists match"]
                     !signedIn -> "No playlists on this computer yet. Sign in to see the ones on your account."
                     // Signed in, but this track cannot go on the account — so offering to sign in
                     // would be answering a question nobody asked.

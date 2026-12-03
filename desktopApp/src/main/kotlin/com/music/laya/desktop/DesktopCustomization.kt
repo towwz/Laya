@@ -376,3 +376,17 @@ internal fun DesktopHomeLayoutEditor() {
     }
     linkStatus?.let { Text(it, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall) }
 }
+
+/** Downloads: the iOS fork's liked-song downloads, off by default. */
+@Composable
+internal fun DesktopLikedDownloadsToggle() {
+    val on by P.downloadLikes.collectAsState()
+    Toggle(
+        DesktopStrings["cz_download_likes", "Download liked songs"],
+        DesktopStrings[
+            "cz_download_likes_sub",
+            "Your liked songs, and each new like, are saved for offline. Unliking never deletes a download.",
+        ],
+        on,
+    ) { P.set("download_likes", P.downloadLikes, it) }
+}

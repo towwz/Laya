@@ -1,6 +1,7 @@
 package com.music.laya.desktop
 
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import com.music.laya.ui.components.AiBadge
 import com.music.laya.data.aifilter.AiSongs
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material.icons.rounded.Translate
@@ -546,6 +548,21 @@ internal fun DesktopSongMenu(
         if (!isOffline) {
             DesktopMenuRow(Icons.Rounded.Share, DesktopStrings["share", "Share"], onClick = onShare)
         }
+        // The iOS fork's "Remove from library": offered only when YouTube Music says the song is
+        // in the account's library, and with the token it hands out for exactly that.
+        if (signedIn && !isOffline && !song.isRegularYouTube) {
+            var libraryToken by remember(song.videoId) { mutableStateOf<String?>(null) }
+            LaunchedEffect(song.videoId) {
+                libraryToken = com.music.laya.data.YtMusicRepository.songMenu(song.videoId).getOrNull()
+                    ?.takeIf { it.inLibrary }?.removeFromLibraryToken
+            }
+            libraryToken?.let { token ->
+                DesktopMenuRow(Icons.Rounded.DeleteSweep, DesktopStrings["remove_from_library", "Remove from library"]) {
+                    libraryToken = null
+                    DesktopLibraryRemoval.remove(song, token)
+                }
+            }
+        }
         if (onRemoveFromHistory != null) DesktopMenuDivider()
         onRemoveFromHistory?.let {
             DesktopMenuRow(Icons.Rounded.History, DesktopStrings["remove_from_history", "Remove from history"], onClick = it)
@@ -879,6 +896,30 @@ internal fun DesktopMoreButton(onClick: () -> Unit, modifier: Modifier = Modifie
                         .background(Color.White.copy(alpha = 0.75f)),
                 )
             }
+        }
+    }
+}
+
+/** Takes a song out of the account's library, off the UI's lifetime (the menu closes at once). */
+internal object DesktopLibraryRemoval {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** Bumped after each removal, so the Library page refetches. */
+    val removed = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    fun remove(song: Song, token: String) {
+        scope.launch {
+            com.music.laya.data.YtMusicRepository.setLibraryStatus(token)
+                .onSuccess {
+                    DesktopTrackLog.log("library: removed '${song.title}'")
+                    removed.value++
+                }
+                .onFailure {
+                    DesktopTrackLog.log("library: could not remove '${song.title}': ${it.message}")
+                    com.music.laya.ui.player.PlayerPlatform.host.showMessage(
+                        DesktopStrings["remove_failed", "Couldn't remove this track. Try again."],
+                    )
+                }
         }
     }
 }

@@ -450,6 +450,8 @@ private val ARTIST_BANNER_HEIGHT = 340.dp
 
 /** The library shelf the account's own playlists arrive on, and the one edits are spliced into. */
 private const val PLAYLISTS_SHELF = "Playlists"
+/** How many pages of youtube.com likes the liked-download sync reads (about 100 songs a page). */
+private const val LIKED_SYNC_PAGES = 50
 private const val STATS_MAX_DELTA_MS = 15_000L
 private const val SCROBBLE_THRESHOLD_MS = 180_000L
 
@@ -1119,7 +1121,11 @@ fun LayaDesktopApp() {
     startSong = ::playSong
 
     /** Applies a rating locally and carries it to the account. */
+    /** Called with each song the listener likes; filled in once downloads are defined (below). */
+    val onLiked = remember { mutableListOf<(Song) -> Unit>() }
+
     fun rate(song: Song, status: LikeStatus) {
+        if (status == LikeStatus.LIKE) onLiked.forEach { it(song) }
         likedIds = if (status == LikeStatus.LIKE) likedIds + song.videoId else likedIds - song.videoId
         dislikedIds = if (status == LikeStatus.DISLIKE) {
             dislikedIds + song.videoId
@@ -1329,6 +1335,51 @@ fun LayaDesktopApp() {
         }
         if (song.videoId in downloads.map(Song::videoId) || song.localPath != null) return
         DesktopDownloadQueue.enqueue(song)
+    }
+
+    /**
+     * The iOS fork's liked-song downloads (off by default): queued, never toggled off like a second
+     * tap would, and never deleted on an unlike.
+     */
+    fun downloadLiked(song: Song) {
+        if (!com.music.laya.data.settings.IosCustomization.downloadLikes.value) return
+        if (song.videoId in downloadInProgress || song.localPath != null || song.localUri != null) return
+        if (downloads.any { it.videoId == song.videoId }) return
+        DesktopDownloadQueue.enqueue(song)
+    }
+    remember { onLiked += ::downloadLiked }
+
+    // Turned on (or a new account signed in): the whole liked collection, then each new like as it comes.
+    val downloadLikes by com.music.laya.data.settings.IosCustomization.downloadLikes.collectAsState()
+    LaunchedEffect(downloadLikes, youtubeSignedIn, activeAccountId) {
+        if (!downloadLikes || !youtubeSignedIn) return@LaunchedEffect
+        val liked = withContext(Dispatchers.IO) {
+            if (com.music.laya.data.settings.IosCustomization.playbackMode.value.usesRegularYouTube) {
+                runCatching {
+                    val account = DesktopRegularYouTube.libraryAccount()
+                    val all = mutableListOf<Song>()
+                    var next: String? = null
+                    repeat(LIKED_SYNC_PAGES) {
+                        val page = DesktopRegularYouTube.accountMusicLikes(account, next)
+                        all += page.songs.map { it.copy(isRegularYouTube = true) }
+                        next = page.next ?: return@runCatching all
+                    }
+                    all
+                }.getOrNull()
+            } else {
+                com.music.laya.data.YtMusicRepository.allSongs(com.music.laya.data.YtMusicRepository.LIKED_MUSIC).getOrNull()
+            }
+        } ?: return@LaunchedEffect
+        val queued = liked.count { song ->
+            val before = song.videoId in downloadInProgress
+            downloadLiked(song)
+            !before && song.videoId in downloadInProgress
+        }
+        DesktopTrackLog.log("liked downloads: ${liked.size} liked, queued the ones not downloaded yet ($queued)")
+    }
+    // A song taken out of the library: the Library page refetches.
+    LaunchedEffect(Unit) {
+        DesktopLibraryRemoval.removed.collect { if (it > 0) libraryStale = true }
     }
 
     /** Deletes the file a download saved and forgets the record. */
@@ -7390,6 +7441,7 @@ private fun DesktopSettingsScreen(
                         imagesCleared = true
                     }
                     DesktopCacheScheduleRow()
+                    DesktopLikedDownloadsToggle()
                 }
             }
             if (section == DesktopSettingsSection.CONNECTION) item {
