@@ -456,6 +456,10 @@ val buildSpeechNative by tasks.registering {
             commandLine(
                 findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
                 "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                // No build-machine paths in the shipped library: its install name and #file strings
+                // otherwise carry the absolute path it was built at (the builder's user name).
+                "-Xlinker", "-install_name", "-Xlinker", "@rpath/liblaya_speech.dylib",
+                "-file-prefix-map", "${rootProject.projectDir.absolutePath}=.",
                 "-o", File(outputDir, "liblaya_speech.dylib").absolutePath,
                 swiftSource.absolutePath,
             )
@@ -464,6 +468,10 @@ val buildSpeechNative by tasks.registering {
             commandLine(
                 findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
                 "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                // No build-machine paths in the shipped library: its install name and #file strings
+                // otherwise carry the absolute path it was built at (the builder's user name).
+                "-Xlinker", "-install_name", "-Xlinker", "@rpath/liblaya_notify.dylib",
+                "-file-prefix-map", "${rootProject.projectDir.absolutePath}=.",
                 "-o", File(outputDir, "liblaya_notify.dylib").absolutePath,
                 notifySource.absolutePath,
             )
@@ -472,6 +480,10 @@ val buildSpeechNative by tasks.registering {
             commandLine(
                 findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
                 "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                // No build-machine paths in the shipped library: its install name and #file strings
+                // otherwise carry the absolute path it was built at (the builder's user name).
+                "-Xlinker", "-install_name", "-Xlinker", "@rpath/liblaya_nowplaying.dylib",
+                "-file-prefix-map", "${rootProject.projectDir.absolutePath}=.",
                 "-o", File(outputDir, "liblaya_nowplaying.dylib").absolutePath,
                 nowPlayingSource.absolutePath,
             )
@@ -480,6 +492,10 @@ val buildSpeechNative by tasks.registering {
             commandLine(
                 findOnPath("swiftc")!!.absolutePath, "-emit-library", "-O",
                 "-target", if (isArm64) "arm64-apple-macos11" else "x86_64-apple-macos11",
+                // No build-machine paths in the shipped library: its install name and #file strings
+                // otherwise carry the absolute path it was built at (the builder's user name).
+                "-Xlinker", "-install_name", "-Xlinker", "@rpath/liblaya_webcheck.dylib",
+                "-file-prefix-map", "${rootProject.projectDir.absolutePath}=.",
                 "-o", File(outputDir, "liblaya_webcheck.dylib").absolutePath,
                 webCheckSource.absolutePath,
             )
