@@ -563,7 +563,8 @@ internal object DesktopSourceRegistry {
     /**
      * Every enabled addon's and verified Tidal/Qobuz catalogue's rows for [query], round-robin so
      * no catalogue buries the others — the Search page's Addons tab. A slow or failing source costs
-     * only its own rows.
+     * only its own rows. The same recording from two catalogues is listed once, from the source
+     * ranked first — see [com.music.laya.data.sources.CatalogueResults].
      */
     suspend fun searchAddons(query: String): List<Song> = coroutineScope {
         val sources = playbackAdapters(null).filter { it is AddonAdapter || it is LosslessAdapter }
@@ -580,9 +581,7 @@ internal object DesktopSourceRegistry {
                 } ?: emptyList()
             }
         }.map { it.await() }
-        buildList {
-            for (i in 0 until (perSource.maxOfOrNull { it.size } ?: 0)) perSource.forEach { rows -> rows.getOrNull(i)?.let(::add) }
-        }
+        com.music.laya.data.sources.CatalogueResults.merge(perSource)
     }
 
     /** Whether the Addons tab has anything to ask. */

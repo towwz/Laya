@@ -3248,6 +3248,12 @@ fun LayaDesktopApp() {
     fun loadMoreCollectionSongs() {
         val collection = openedCollection ?: return
         val token = collection.continuation ?: return
+        // A generated mix never runs dry: every page asked for brings more, so scrolling to its end
+        // grew the list for ever. Its first page is the page; playing it goes on through autoplay.
+        if (YtMusicRepository.isRadioMix(collection.browseId)) {
+            openedCollection = collection.copy(continuation = null)
+            return
+        }
         if (collectionLoadingMore) return
         collectionLoadingMore = true
         scope.launch {

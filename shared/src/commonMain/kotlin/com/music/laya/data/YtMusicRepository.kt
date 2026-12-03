@@ -835,6 +835,13 @@ object YtMusicRepository {
     }
 
     /**
+     * A generated radio mix ("My Mix", "My Supermix", a song's radio: playlist ids starting `RD`). YouTube answers
+     * every continuation of one with more tracks, so a page that follows them grows for as long as it is asked
+     * (04pril/Laya #8). Detail pages stop at the first page; playback goes on through autoplay.
+     */
+    fun isRadioMix(browseId: String): Boolean = browseId.removePrefix("VL").startsWith("RD")
+
+    /**
      * Joins an album's metadata page to its authoritative track listing.
      *
      * Catalogue album pages sometimes carry only a handful of preview rows.

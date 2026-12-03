@@ -155,7 +155,9 @@ internal object DesktopTrackMatcher {
             .map { name ->
                 name.split(WORD_SEPARATOR)
                     .map { it.replace(NON_ALNUM, "") }
-                    .filter { it.length > 1 }
+                    // Single letters go — "A. R. Rahman" is "AR Rahman" — but a single non-Latin
+                    // letter can be the whole credit, as 비 is.
+                    .filter { it.length > 1 || it.any { letter -> letter.code > 127 && letter.isLetter() } }
             }
             .filter { it.isNotEmpty() }
             .toSet()
@@ -177,7 +179,9 @@ internal object DesktopTrackMatcher {
     private const val DASH_PASSES = 3
 
     private val WORD_SEPARATOR = Regex("""[\s.·]+""")
-    private val NON_ALNUM = Regex("""[^a-z0-9]""")
+    // Letters of every script: a-z alone erased Hangul, kana and CJK, so a Korean title had no
+    // core to match and no query to ask a catalogue with.
+    private val NON_ALNUM = Regex("""[^\p{L}\p{N}]""")
     private val BRACKETED = Regex("""[(\[]([^()\[\]]*)[)\]]""")
     private val DASH = Regex("""\s+[-–—|]+\s+""")
     private val FEATURING = Regex("""\b(feat|ft|featuring|with)\b.*""")
