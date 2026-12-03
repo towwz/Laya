@@ -33,6 +33,12 @@ import org.jetbrains.compose.resources.painterResource
 fun main() {
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
+    // Same reason: the WebView's HTTP client reads the default proxy selector once, at its first request.
+    // A language picked in Settings also has to reach the JVM, which the shared screens and lyric translation read.
+    DesktopStrings.applyLocale()
+    DesktopLoginProxy.install()
+    // With the VPN set to cover the whole app, the tunnel must be up before the first request leaves it.
+    DesktopVpn.startAppWideIfEnabled()
     DesktopLossless.install()
     DesktopWindowVisibility.install()
     // The shared settings the desktop reads (the Home dials, colour background, splash): without

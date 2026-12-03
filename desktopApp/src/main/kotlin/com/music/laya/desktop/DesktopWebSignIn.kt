@@ -17,7 +17,9 @@ import javafx.scene.layout.Region
 import javafx.scene.web.WebView
 import javafx.stage.Stage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * In-app sign-in, as Android does it: the provider's own web login in a WebView, and the session read
@@ -59,14 +61,22 @@ internal object DesktopWebSignIn {
 
     private suspend fun capture(service: Service): String {
         check(available) { "This desktop cannot show a sign-in window (JavaFX did not start)." }
-        return suspendCancellableCoroutine { continuation ->
-            Platform.runLater {
-                val window = SignInWindow(service) { result ->
-                    if (continuation.isActive) continuation.resumeWith(result)
+        // The listener's own WireGuard tunnel, when they switched it on for sign-in. It starts before the
+        // window exists and lives exactly as long as the window is open. If it cannot start, the sign-in
+        // stops here instead of quietly carrying on without it.
+        val tunnel = withContext(Dispatchers.IO) { DesktopVpn.beginSignIn() }
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                Platform.runLater {
+                    val window = SignInWindow(service) { result ->
+                        if (continuation.isActive) continuation.resumeWith(result)
+                    }
+                    continuation.invokeOnCancellation { Platform.runLater(window::cancel) }
+                    window.show()
                 }
-                continuation.invokeOnCancellation { Platform.runLater(window::cancel) }
-                window.show()
             }
+        } finally {
+            tunnel?.let { runCatching { it.close() } }
         }
     }
 

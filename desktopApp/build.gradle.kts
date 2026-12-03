@@ -487,8 +487,64 @@ val prepareVosk by tasks.registering {
     }
 }
 
+/**
+ * Builds `laya-wg`, the WireGuard helper behind the sign-in VPN, from native/wireguard.
+ *
+ * Needs Go on the PATH. Without it the build still succeeds; the app just has no VPN component and says so
+ * in its VPN settings. (Not [findOnPath]: that probes with `--version`, which `go` does not accept.)
+ */
+val wireguardHelperDir = layout.buildDirectory.dir("native-wg/$targetOs")
+
+val buildWireGuardHelper by tasks.registering {
+    val source = project.file("native/wireguard")
+    val outputDir = wireguardHelperDir.get().asFile
+    val exeName = if (targetOs == "windows") "laya-wg.exe" else "laya-wg"
+    inputs.dir(source)
+    inputs.property("target", targetOs)
+    outputs.dir(outputDir)
+    fun findGo(): File? = System.getenv("PATH").orEmpty()
+        .split(File.pathSeparator)
+        .filter(String::isNotBlank)
+        .map { File(it, if (hostIsWindows) "go.exe" else "go") }
+        .firstOrNull { it.isFile }
+    onlyIf {
+        val go = findGo()
+        if (go == null) {
+            logger.lifecycle(
+                "no Go toolchain found — building without the VPN component (laya-wg). If Go is installed, " +
+                    "a Gradle daemon started before it was on PATH may be in use: ./gradlew --stop",
+            )
+        }
+        go != null
+    }
+    doLast {
+        val go = findGo() ?: error("Go disappeared while building laya-wg")
+        outputDir.mkdirs()
+        val goOs = when (targetOs) {
+            "windows" -> "windows"
+            "macos" -> "darwin"
+            else -> "linux"
+        }
+        val goArch = if (targetOs != "windows" && isArm64) "arm64" else "amd64"
+        providers.exec {
+            workingDir(source)
+            commandLine(
+                go.absolutePath, "build", "-trimpath", "-ldflags", "-s -w",
+                "-o", File(outputDir, exeName).absolutePath, ".",
+            )
+            environment("GOOS", goOs)
+            environment("GOARCH", goArch)
+            environment("CGO_ENABLED", "0")
+        }.result.get().assertNormalExitValue()
+    }
+}
+
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, prepareVosk)
+    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, buildWireGuardHelper, prepareVosk)
+    from(wireguardHelperDir) {
+        include("laya-wg", "laya-wg.exe")
+        into("native")
+    }
     from(speechNativeDir) {
         include("*.dylib", "laya_speech.dll")
         into("native")

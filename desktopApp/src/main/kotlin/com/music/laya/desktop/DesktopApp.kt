@@ -176,6 +176,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Sort
@@ -4668,6 +4669,7 @@ fun LayaDesktopApp() {
                                         }
                                     },
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
+                                    onOpenVpn = { overlays.settingsPage = DesktopSettingsPage.VPN },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
@@ -4712,6 +4714,7 @@ fun LayaDesktopApp() {
                                     onOpenDiscordToken = { overlays.discordToken = true },
                                     onDismiss = ::goBack,
                                 )
+                                DesktopSettingsPage.VPN -> DesktopVpnDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.LICENSES -> DesktopLicensesPage(onDismiss = ::goBack)
                             }
                             }
@@ -6851,6 +6854,7 @@ private fun DesktopSettingsScreen(
     onMoveSource: (DesktopSourceConfig, Int) -> Unit,
     onTestSource: (DesktopSourceConfig) -> Unit,
     onOpenIntegrations: () -> Unit,
+    onOpenVpn: () -> Unit,
     onOpenLicenses: () -> Unit,
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
@@ -7729,6 +7733,12 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["account_integrations", "Account & integrations"],
                         DesktopStrings["d_discord_rich_presence_last_fm_and_listenbrainz", "Discord rich presence, Last.fm and ListenBrainz"],
                         onClick = onOpenIntegrations,
+                    )
+                    SettingsRow(
+                        Icons.Rounded.Lock,
+                        "VPN (WireGuard)",
+                        vpnText("WireGuard VPN으로 로그인 또는 앱 전체 연결", "Connect through WireGuard: sign-in only or the whole app"),
+                        onClick = onOpenVpn,
                     )
                 }
             }
