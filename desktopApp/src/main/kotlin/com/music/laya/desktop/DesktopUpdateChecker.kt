@@ -80,14 +80,21 @@ internal object DesktopUpdateChecker {
         }
     }
 
-    suspend fun check(): UpdateInfo? = runCatching {
+    suspend fun check(): UpdateInfo? = checkResult().getOrNull()
+
+    /**
+     * A newer release, null when this build is the newest, or a failure when GitHub could not be
+     * asked or answered with something that is not a release list — which "Check for updates" has
+     * to tell apart from being up to date.
+     */
+    suspend fun checkResult(): Result<UpdateInfo?> = runCatching {
         val response = http.get(RELEASES_URL) {
             header("Accept", "application/vnd.github+json")
         }
-        if (!response.status.isSuccess()) return@runCatching null
+        if (!response.status.isSuccess()) error("GitHub answered HTTP ${response.status.value}")
         val releases = (json.parseToJsonElement(response.bodyAsText()) as? kotlinx.serialization.json.JsonArray)
             ?.mapNotNull { it as? JsonObject }
-            ?: return@runCatching null
+            ?: error("GitHub's answer was not a release list")
         val (release, latest) = newestFor(releases, platformTagPrefix() ?: return@runCatching null)
             ?: return@runCatching null
         val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
@@ -107,7 +114,7 @@ internal object DesktopUpdateChecker {
                 }
                 .toMap(),
         )
-    }.getOrNull()
+    }
 
     /**
      * The release names its files `Laya-<version>-windows-x64-setup.exe` and
