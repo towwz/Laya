@@ -239,8 +239,34 @@ class DesktopPlaybackEngine(
 
     // ---- the surface the application uses -------------------------------
 
+    /**
+     * A track whose load found no stream, and where it was to start. Play asks for it again rather
+     * than only flipping the play flag over a player with nothing in it: at startup the restored
+     * track is asked for while YouTube's client is still warming up, and used to stay unplayable
+     * until another track was picked.
+     */
+    private data class FailedLoad(val song: Song, val startAtMs: Long)
+
+    @Volatile private var failedLoad: FailedLoad? = null
+
+    /** Whether the track on show could not be loaded and is waiting to be asked for again. */
+    val hasFailedLoad: Boolean get() = failedLoad != null
+
+    /** Asks again for a track whose load failed. False when there is none. */
+    fun retryFailedLoad(playWhenReady: Boolean): Boolean {
+        val failed = failedLoad ?: return false
+        if (_state.value.song?.videoId != failed.song.videoId) {
+            failedLoad = null
+            return false
+        }
+        DesktopTrackLog.log("asking again for '${failed.song.title}', which could not be loaded")
+        load(failed.song, playWhenReady, failed.startAtMs)
+        return true
+    }
+
     fun load(song: Song, playWhenReady: Boolean = true, startAtMs: Long = 0L) {
         retryingSongId = null
+        failedLoad = null
         // A new track: what its predecessor's versions were playing is no longer wanted.
         versionStreams.clear()
         loadInternal(
@@ -299,6 +325,8 @@ class DesktopPlaybackEngine(
                 },
                 onFailure = { failure ->
                     val reported = priorFailure ?: failure
+                    DesktopTrackLog.log("could not load '${song.title}': ${failure.message ?: failure}")
+                    failedLoad = FailedLoad(song, startAtMs)
                     _state.value = DesktopPlaybackState(
                         song = song,
                         volume = volume,
@@ -527,6 +555,7 @@ class DesktopPlaybackEngine(
     }
 
     fun play() {
+        if (retryFailedLoad(playWhenReady = true)) return
         paused = false
         _state.update { it.copy(isPlaying = true) }
     }
