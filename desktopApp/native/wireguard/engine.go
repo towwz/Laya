@@ -43,6 +43,7 @@ type Engine struct {
 	dialTimeout time.Duration
 	stopped     atomic.Bool
 	openConnect bool
+	allowPeer   func(net.Conn) bool
 
 	// Counters. Only counts are kept; hostnames, URLs and addresses are not.
 	total, active, failed, dnsFailed atomic.Int64
@@ -63,6 +64,10 @@ type EngineOptions struct {
 	// window needs this: the JDK client behind JavaFX's WebView cannot answer a
 	// proxy login. Only used for the short time the sign-in window is open.
 	OpenConnect bool
+	// AllowPeer, when set, must accept a connection before OpenConnect lets it in
+	// without credentials. The desktop uses it to take only connections opened by
+	// Laya itself, so another program on the same computer cannot use the tunnel.
+	AllowPeer func(net.Conn) bool
 	// Listener, when non-nil, is used as the local proxy socket. Otherwise the
 	// engine listens on 127.0.0.1:Port (Port 0 picks a free port).
 	Listener    net.Listener
@@ -121,6 +126,7 @@ func StartEngine(p *Profile, user, pass string, opt EngineOptions) (*Engine, err
 		listener: listener, clients: map[net.Conn]struct{}{},
 		dialTimeout: opt.DialTimeout, started: time.Now(), endpointResolvedLocally: local,
 		openConnect: opt.OpenConnect,
+		allowPeer:   opt.AllowPeer,
 	}
 	if e.dialTimeout <= 0 {
 		e.dialTimeout = 15 * time.Second
@@ -473,7 +479,7 @@ func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 		io.WriteString(c, "HTTP/1.1 405 Method Not Allowed\r\nAllow: CONNECT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
-	authorized := e.openConnect
+	authorized := e.openConnect && (e.allowPeer == nil || e.allowPeer(c))
 	for _, h := range lines[1:] {
 		name, value, ok := strings.Cut(h, ":")
 		if !ok || !strings.EqualFold(strings.TrimSpace(name), "Proxy-Authorization") {

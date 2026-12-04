@@ -190,6 +190,9 @@ internal object DesktopVpn {
                 put("profile", profile)
                 put("openConnect", true)
                 put("check", check)
+                // The proxy then takes connections without credentials only from this process, not from
+                // another program on the same computer.
+                put("ownerPid", ProcessHandle.current().pid())
             }.toString()
             process.outputStream.write((request + "\n").toByteArray(Charsets.UTF_8))
             process.outputStream.flush()

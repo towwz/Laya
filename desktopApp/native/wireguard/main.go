@@ -5,7 +5,7 @@ package main
 // Laya starts it as a child process, writes ONE JSON line to its stdin and reads
 // ONE JSON line back from its stdout:
 //
-//	in:  {"profile":"<contents of a WireGuard .conf>","openConnect":true,"check":false}
+//	in:  {"profile":"<contents of a WireGuard .conf>","openConnect":true,"check":false,"ownerPid":1234}
 //	out: {"ok":true,"port":51234}                      (engine is listening on 127.0.0.1:port)
 //	     {"ok":false,"error":"..."}
 //
@@ -31,6 +31,9 @@ type helperRequest struct {
 	Profile     string `json:"profile"`
 	OpenConnect bool   `json:"openConnect"`
 	Check       bool   `json:"check"`
+	// OwnerPid is Laya's process id. With it set, an HTTP CONNECT without
+	// credentials is taken only from a connection Laya itself opened.
+	OwnerPid uint32 `json:"ownerPid"`
 }
 
 type helperReply struct {
@@ -73,7 +76,10 @@ func main() {
 		os.Exit(1)
 	}
 	// SOCKS5 always needs these; HTTP CONNECT may skip them with OpenConnect.
-	engine, err := StartEngine(profile, "laya", randomSecret(), EngineOptions{OpenConnect: req.OpenConnect})
+	engine, err := StartEngine(profile, "laya", randomSecret(), EngineOptions{
+		OpenConnect: req.OpenConnect,
+		AllowPeer:   onlyFrom(req.OwnerPid),
+	})
 	if err != nil {
 		reply(helperReply{Error: err.Error()})
 		os.Exit(1)
