@@ -568,10 +568,18 @@ fun LayaDesktopApp() {
     // Downloaded and verified in the background, then offered as a restart; see DesktopUpdater.
     // Anything it can't update in place falls back to the open-the-installer prompt.
     var readyUpdate by remember { mutableStateOf<DesktopUpdater.Ready?>(null) }
+    // One check at launch; Settings' "Check for updates" runs the same flow again. Each outcome
+    // that needs an answer is offered once, as it arrives.
     LaunchedEffect(Unit) {
-        val update = DesktopUpdateChecker.check() ?: return@LaunchedEffect
-        val ready = if (DesktopUpdater.automatic.value) DesktopUpdater.download(update) else null
-        if (ready != null) readyUpdate = ready else availableUpdate = update
+        // Listening before the check starts, so its answer cannot arrive with no one to take it.
+        launch { DesktopUpdateFlow.start(byHand = false) }
+        DesktopUpdateFlow.offers.collect { status ->
+            when (status) {
+                is DesktopUpdateFlow.Status.Ready -> readyUpdate = status.ready
+                is DesktopUpdateFlow.Status.Available -> availableUpdate = status.update
+                else -> Unit
+            }
+        }
     }
     availableUpdate?.let { update ->
         AlertDialog(
@@ -7545,6 +7553,15 @@ private fun DesktopSettingsScreen(
                         ],
                         automaticUpdates,
                         DesktopUpdater::setAutomatic,
+                    )
+                    val updateStatus by DesktopUpdateFlow.status.collectAsState()
+                    val updateBusy = updateStatus is DesktopUpdateFlow.Status.Checking ||
+                        updateStatus is DesktopUpdateFlow.Status.Downloading
+                    SettingsRow(
+                        Icons.Rounded.Download,
+                        DesktopStrings["d_check_for_updates", "Check for updates"],
+                        DesktopUpdateFlow.describe(updateStatus),
+                        onClick = if (updateBusy) null else ({ DesktopUpdateFlow.start(byHand = true) }),
                     )
                     val preferMusicOnly by DesktopAppearanceSettings.preferMusicOnly.collectAsState()
                     SettingsToggle(
