@@ -27,6 +27,15 @@ val CMP_DESKTOP =
     // own 1.10.3 / skiko 0.9; only Linux moves to 1.12.
     if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) "1.10.3" else "1.12.0"
 
+/**
+ * Material3 as the Windows desktop resolves it. Haze 1.7.2 (desktopApp, Windows) brings material3
+ * 1.9.0, which wins over the 1.7.3 named below; compiled against 1.7.3, the queue's PlainTooltip
+ * linked a signature 1.9.0 no longer has and crashed with NoSuchMethodError the first time it was
+ * shown (towwz/Laya#2). Same reasoning as [CMP_DESKTOP]: compile against what runs.
+ */
+val MATERIAL3_DESKTOP =
+    if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) "1.9.0" else "1.7.3"
+
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("org.jetbrains.compose")
@@ -64,7 +73,7 @@ kotlin {
             api("org.jetbrains.compose.foundation:foundation:$cmp")
             api("org.jetbrains.compose.animation:animation:$cmp")
             api("org.jetbrains.compose.ui:ui:$cmp")
-            api("org.jetbrains.compose.material3:material3:1.7.3")
+            api("org.jetbrains.compose.material3:material3:$MATERIAL3_DESKTOP")
             api("org.jetbrains.compose.material:material-icons-extended:1.7.3")
             api("org.jetbrains.compose.components:components-resources:$cmp")
             api("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
