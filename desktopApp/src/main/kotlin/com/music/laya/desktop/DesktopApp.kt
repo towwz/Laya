@@ -393,6 +393,10 @@ private val LocalDesktopBottomInset = staticCompositionLocalOf { 0.dp }
 private val DesktopBarEdge = Color(0x1AFFFFFF)
 private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 
+/** How often, and how far apart, the track restored at launch is asked for again when it found nothing. */
+private const val RESTORE_RETRIES = 2
+private const val RESTORE_RETRY_DELAY_MS = 6_000L
+
 /** Narrower than this, a video's picture is a cover held still, not one to switch to. */
 private const val MIN_VIDEO_ASPECT = 1.2f
 
@@ -1910,6 +1914,15 @@ fun LayaDesktopApp() {
             playWhenReady = false,
             startAtMs = if (savedId == song.videoId) savedMs ?: 0L else 0L,
         )
+        // Right after launch YouTube's client is often still warming up (and the VPN, the cookies
+        // still settling), so the restored track can come back with nothing to play. Ask once more
+        // when that has had time to finish; play asks again too (DesktopAudioEngine.play).
+        repeat(RESTORE_RETRIES) {
+            playbackEngine.state.first { !it.isLoading }
+            if (!playbackEngine.hasFailedLoad) return@LaunchedEffect
+            delay(RESTORE_RETRY_DELAY_MS)
+            if (!playbackEngine.retryFailedLoad(playWhenReady = false)) return@LaunchedEffect
+        }
     }
     // How far into the track, for the restore above: every few seconds while playing, and on pause.
     LaunchedEffect(playbackEngine) {

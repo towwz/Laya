@@ -406,7 +406,11 @@ internal object DesktopSourceRegistry {
         val lookup = scope.async {
             withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) { firstSubstitute(higher, song, quality) }
         }
-        val fallback = scope.async { youtube.resolve(song, quality).getOrNull() }
+        val fallback = scope.async {
+            youtube.resolve(song, quality)
+                .onFailure { DesktopTrackLog.log("  youtube: could not resolve '${song.title}': ${it.message ?: it}") }
+                .getOrNull()
+        }
 
         val quick: DesktopStream? = select {
             lookup.onAwait { it }
