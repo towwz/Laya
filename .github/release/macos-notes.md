@@ -1,21 +1,87 @@
-## Laya for macOS (Apple Silicon) — towwz/Laya port
+[impin2rex/Laya](https://github.com/impin2rex/Laya) 데스크톱 앱을 바탕으로 한 비공식 macOS(Apple Silicon) 포크 빌드입니다. [04pril/Laya](https://github.com/04pril/Laya) iOS 포크(ios-v1.9.8-beta.5)의 기능을 macOS에 옮기고, 앱 안에서만 쓰는 WireGuard VPN과 한국어를 더했습니다.
 
-An unofficial macOS port of [impin2rex/Laya](https://github.com/impin2rex/Laya) with the features of the
-[04pril/Laya](https://github.com/04pril/Laya) iOS fork. GPL-3.0; the source of this build is the tag above.
+원본과 04pril 포크는 GPL-3.0이며, 이 빌드도 GPL-3.0으로 배포합니다. 소스는 이 저장소의 [`macos-port`](https://github.com/towwz/Laya/tree/macos-port) 브랜치와 이 릴리스의 `mac-v` 태그에 있습니다.
 
-### What this build adds
-- **App-only WireGuard (Settings → App → Connection):** import a `.conf`; only Laya's traffic (sign-in,
-  API, audio, downloads, images, the Tidal/Qobuz check) goes through it. If the tunnel is down Laya stays
-  offline rather than connecting directly. The profile is kept only in your macOS keychain.
-- **YouTube mode (Settings → Playback):** search and play from ordinary YouTube where YouTube Music is
-  restricted; lossless sources still come first.
-- macOS media keys, Control Center and AirPods controls; output follows the system's device.
-- Lyrics fonts, Home section editor, liked-song downloads, `laya://` links for Shortcuts, Korean.
+## 받을 파일
 
-### Install
-1. Download `Laya-<version>-macos-arm64.dmg` and drag Laya to Applications.
-2. This build is not notarized (no paid Apple developer account). If macOS refuses to open it, run
-   `xattr -cr /Applications/Laya.app` once, or allow it in System Settings → Privacy & Security.
-3. Later updates install themselves from this repository's releases (Settings → Automatic updates).
+| 파일 | 용도 |
+|---|---|
+| `Laya-<버전>-macos-arm64.dmg` | 설치용 디스크 이미지. 열어서 Laya를 응용 프로그램 폴더로 끌어 넣습니다. |
+| `Laya-<버전>-macos-arm64.zip` | 앱 안 자동 업데이트가 받아 설치하는 파일입니다. 직접 받을 필요는 없습니다. |
+| `SHA256SUMS` | 위 파일들의 SHA-256 값입니다. |
 
-Checksums are in `SHA256SUMS`. Apple Silicon only.
+- Apple Silicon(M1 이후) 전용입니다. Intel Mac에서는 실행되지 않습니다.
+- 유료 Apple 개발자 계정이 없어 공증(notarization)을 받지 않았습니다. "확인되지 않은 개발자" 경고로 열리지 않으면 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"를 누르거나, 터미널에서 한 번 실행하세요.
+  ```bash
+  xattr -cr /Applications/Laya.app
+  ```
+- 이후 업데이트는 설정 > 자동 업데이트에서 이 저장소의 macOS 릴리스(`mac-v` 태그)만 보고 설치합니다. Windows 릴리스(`win-v`)나 원본 저장소 릴리스로 덮어쓰지 않습니다.
+
+## 실행할 때 키체인 비밀번호를 묻는 이유
+
+앱 VPN을 쓰는 경우, 실행할 때 macOS가 이런 창을 띄울 수 있습니다.
+
+> Laya이(가) 키체인에 있는 'com.music.laya.desktop' 기밀 정보를 사용하려고 합니다.
+
+- **무엇을 읽나:** 불러온 WireGuard `.conf`(개인 키 포함)는 파일이나 설정에 저장하지 않고 macOS 로그인 키체인에만 저장합니다. VPN 모드가 켜져 있으면 실행할 때 터널을 열려고 이 항목을 읽습니다. 설정의 VPN 화면을 열 때도 프로필이 있는지 확인하려고 읽습니다.
+- **왜 매번/업데이트 후에 묻나:** 키체인은 항목을 만든 앱의 코드 서명을 기억했다가, 같은 앱일 때만 묻지 않고 내줍니다. 이 빌드는 Apple Developer ID 서명이 없고 임시(ad-hoc) 서명만 있어서, 새 버전으로 업데이트하거나 다른 빌드로 바꾸면 macOS가 "다른 앱"으로 보고 다시 허락을 구합니다.
+- **입력하는 비밀번호:** Mac 로그인 비밀번호입니다. 비밀번호는 macOS가 직접 받아 확인하며, Laya는 볼 수 없습니다.
+- **다시 묻지 않게 하려면:** 비밀번호를 넣고 **"항상 허용"**을 누르세요. "허용"만 누르면 다음 실행 때 또 묻습니다. 업데이트 뒤에는 한 번 더 물을 수 있습니다.
+- **거부하면:** 프로필을 읽지 못해 터널이 열리지 않고, VPN 모드에서는 직접 연결로 새지 않도록 통신을 막은 상태로 남습니다.
+- VPN을 쓰지 않거나 프로필을 불러온 적이 없으면 키체인을 묻지 않습니다.
+
+## 원본과 다른 점
+
+### 1. 앱 전용 WireGuard VPN
+
+YouTube Music이 막히는 지역에서도 쓸 수 있도록, Laya의 통신만 WireGuard 터널로 보냅니다. 엔진은 04pril iOS 포크의 Go 엔진(wireguard-go + gVisor 사용자 공간 네트워크 스택)을 macOS용 라이브러리로 빌드해 앱 안에서 돌립니다.
+
+- 시스템 VPN, 네트워크 확장, 관리자 권한, SFM(sing-box) 앱, 유료 개발자 계정이 모두 필요 없습니다. 브라우저 등 다른 앱의 통신에는 영향이 없습니다.
+- 설정 > 연결에서 본인의 WireGuard `.conf` 파일을 불러오거나 클립보드에서 붙여 넣습니다. 모드를 바꾸면 앱이 다시 시작됩니다.
+- 로그인, API, 오디오 스트림, 다운로드, 이미지, Tidal·Qobuz 인증 창까지 앱의 모든 통신이 터널을 지납니다. 앱 안 연결 클라이언트(OkHttp, URLConnection/JavaFX, java.net.http, FFmpeg)를 모두 터널로 보내고, 원본의 Ktor CIO 엔진은 OkHttp로 바꿨습니다.
+- **새지 않음:** 터널이 내려가 있거나 시작 중이면 직접 연결하지 않고 모든 연결을 막습니다. 터널 밖 DNS 조회도 막습니다.
+- **연결 확인 버튼:** 터널을 거쳐 나가는 IP, 국가, 응답 시간을 보여 줍니다.
+- 터널 응답이 오래 끊기면 자동으로 다시 연결을 시도합니다.
+- 배포 파일에는 어떤 VPN 설정이나 키도 들어 있지 않습니다. 빌드할 때 저장소와 완성된 앱을 검사해 `.conf`나 개인 키가 있으면 빌드를 실패시킵니다.
+
+### 2. 04pril/Laya iOS 포크에서 가져온 기능
+
+| 기능 | 내용 |
+|---|---|
+| **YouTube 모드** | YouTube Music이 지역 제한으로 막힐 때 일반 YouTube에서 검색·재생. 검색 탭에 YouTube Music / YouTube / 애드온, 앨범·아티스트·자동 재생·보관함·좋아요·재생목록 추가 지원. 무손실 소스가 있으면 그쪽이 먼저 |
+| **공용 데이터 계층** | 포크의 공용 코드 변경(InnerTubeX 0.13.2, 재생 거부 사유 표시, 업로드 곡 재생, 무손실 세션 처리, 같은 곡 검색 결과 합치기 등)을 그대로 적용 |
+| Tidal·Qobuz 세션 미리 연장 | 만료 전에 세션을 연장 |
+| 가사 글꼴 | 공용 또는 한글/라틴 문자별 크기·굵기 지정, 가사 출처 줄 표시 끄기 |
+| 가사 모드 유지 | 번역·로마자 표기 모드를 다음 곡에서도 유지 |
+| 플레이어 옵션 | 곡을 고르면 플레이어 바로 열기, 함께 듣기·비디오 버튼 숨기기, 출력 장치별 아이콘 |
+| 홈 화면 편집 | 홈 섹션 순서·표시 여부 변경, 재생목록 고정 |
+| 좋아요 곡 다운로드 | 켜면 좋아요 목록을 받고 이후 좋아요한 곡도 자동으로 받음(기본은 꺼짐). 좋아요를 취소해도 지우지 않음 |
+| 보관함에서 제거 | 곡 메뉴에 "보관함에서 제거" 추가(보관함에 있는 곡에만 표시) |
+| 재생목록 선택 검색 | 재생목록이 6개를 넘으면 선택 창에 검색 칸 표시 |
+| 캐시 자동 정리 | 정해 둔 주기로 캐시 비우기 |
+| 화면 켜짐 유지 | 전체 화면 플레이어에서 재생 중일 때 화면 잠자기 방지 |
+| `laya://` 링크 | 단축어 앱 등에서 `laya://play`, `search`, `pause`, `next`, `previous`로 제어 |
+
+### 3. macOS 방식으로 바꾼 기능
+
+iOS 전용 API를 쓰던 기능은 macOS에 맞게 새로 만들었습니다.
+
+- **미디어 키와 제어 센터:** 키보드 F7/F8/F9, 제어 센터, AirPods 조작으로 재생·일시정지·이전·다음·탐색. 제어 센터에 곡 정보와 앨범 아트 표시(앨범 아트도 앱 VPN을 거쳐 받음).
+- **출력 장치 따라가기:** 출력이 "시스템 기본"이면 macOS에서 출력 장치를 바꿀 때(이어폰 연결 등) 재생도 새 장치로 옮겨 갑니다.
+- **Tidal·Qobuz 인증 창:** Safari 대신 Laya 안의 WebKit 창에서 인증합니다. 이 창의 통신도 앱 VPN을 거치며, 터널 밖으로 빠지는 대체 경로를 껐습니다. Safari에서 인증하면 터널 밖에서 확인되어 "Network changed during verification" 오류가 나던 문제를 고쳤습니다. 이 창은 macOS 14 이상에서 동작하며, 그보다 낮은 버전에서 VPN을 켜 두었으면 터널 밖 Safari로 넘기지 않고 오류를 보여 줍니다.
+- **키체인 저장:** iOS 키체인 대신 macOS 로그인 키체인에 VPN 프로필을 저장합니다(위 "키체인 비밀번호" 참고).
+
+### 4. 한국어
+
+- 설정의 언어 목록에 한국어를 추가했습니다. 앱 화면, 데스크톱 전용 화면, 공용 화면을 번역했습니다.
+- 원본 버그 수정: 영어가 아닌 언어를 골라도 앱을 다시 켜면 영어로 돌아가던 문제를 고쳤습니다. 번역 파일을 읽는 코드가 그것이 쓰는 변환 규칙보다 먼저 실행돼 번역이 빈 채로 시작되던 것이 원인이었습니다.
+- 고른 언어가 Java 기본 언어에도 반영되어, 공용 화면과 가사 번역 대상 언어도 따라갑니다.
+
+### 5. 배포와 업데이트
+
+- 버전은 원본 버전 뒤에 포크 번호를 붙입니다(1.9.7 → 1.9.7.1). Windows 빌드와 같은 규칙입니다.
+- macOS 릴리스는 `mac-v` 태그로 GitHub Actions의 macOS arm64 러너에서 테스트(WireGuard 엔진, 데스크톱 전체)를 거쳐 빌드됩니다.
+- 빌드한 컴퓨터의 사용자 경로가 앱 안 라이브러리에 남지 않도록 했습니다.
+- 설정 > 라이선스에 wireguard-go, gVisor, Go 라이브러리 등 추가 구성 요소의 라이선스를 넣었습니다.
+
+Apple Silicon 전용. 체크섬은 `SHA256SUMS`에 있습니다.
