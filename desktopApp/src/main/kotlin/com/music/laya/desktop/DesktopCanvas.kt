@@ -62,14 +62,11 @@ data class DesktopCanvasArtwork(
      * player opens and one queued from search may never get one.
      */
     fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
-        val titleOk = title == null || wantTitle.isBlank() ||
-            title.normalizeForCanvasMatch() == wantTitle.normalizeForCanvasMatch()
-        val wanted = splitCanvasArtists(wantArtist)
-        val ours = splitCanvasArtists(artist.orEmpty())
+        // Under any name either side goes by: "あのバンド - That band" is "あのバンド" to Apple.
+        val titleOk = title == null || wantTitle.isBlank() || canvasNameMatches(title, wantTitle)
         val artistOk = artist == null || wantArtist.isBlank() ||
-            (wanted.isNotEmpty() && ours.isNotEmpty() && wanted.all { want -> ours.any { it == want } })
-        val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            album.normalizeForCanvasMatch() == wantAlbum.normalizeForCanvasMatch()
+            canvasArtistsCovered(splitCanvasArtists(wantArtist), splitCanvasArtists(artist))
+        val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() || canvasNameMatches(album, wantAlbum)
         return titleOk && artistOk && albumOk
     }
 }
@@ -123,12 +120,14 @@ object DesktopCanvasClient {
         // Keyed on the track alone: the album arrives after the player opens, and keying on it made
         // the late arrival look like a different question.
         return resolve("song|${song.videoId}", album != null) {
-            firstHit(
-                { DesktopAppleMusicCanvas.search(title, artist, album) },
-                { DesktopTidalCanvas.search(title, artist, album) },
-                { DesktopCommunityCanvas.search(title, artist, album) },
-                { DesktopSpotifyCanvas.search(title, artist, album) },
-            ) { it.matches(title, artist, album) }
+            canvasSearchTitles(title).firstNotNullOfOrNull { asked ->
+                firstHit(
+                    { DesktopAppleMusicCanvas.search(asked, artist, album) },
+                    { DesktopTidalCanvas.search(asked, artist, album) },
+                    { DesktopCommunityCanvas.search(asked, artist, album) },
+                    { DesktopSpotifyCanvas.search(asked, artist, album) },
+                ) { it.matches(title, artist, album) }
+            }
         }
     }
 
@@ -203,6 +202,18 @@ private val CANVAS_NOISE = Regex(
         """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
     RegexOption.IGNORE_CASE,
 )
+
+/**
+ * What to search the catalogues for: [title] as it is, or for YouTube Music's "原題 - English" the
+ * original first — the catalogues file it under that, and the translation in the term finds nothing.
+ * The whole title stays as a second try for the "Artist - Song" kind of upload.
+ */
+internal fun canvasSearchTitles(title: String): List<String> {
+    val parts = title.split(" - ")
+    val original = parts.firstOrNull()?.trim()
+        ?.takeIf { parts.size == 2 && it.isNotBlank() && it.any { c -> c.code > 0x2E7F } }
+    return listOfNotNull(original, title).distinct()
+}
 
 /** Whether this URL points at a playlist rather than at the media itself. */
 internal fun isManifest(url: String): Boolean {
