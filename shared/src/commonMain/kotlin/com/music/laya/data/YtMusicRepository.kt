@@ -1208,14 +1208,13 @@ object YtMusicRepository {
             val shelvesDeferred = page.sections.map { shelf ->
                 async {
                     val moreBrowseId = shelf.moreBrowseId
-                    // A release grid can include records by unrelated artists. Keep the
-                    // albums and singles explicitly listed on this artist's landing page.
-                    val releasesOnly = shelf.items.all { it.browseId?.startsWith("MPRE") == true }
-                    if (moreBrowseId == null || releasesOnly) return@async shelf
+                    // A release grid's linked list can hold records by unrelated artists: it
+                    // replaces the landing cards only when it holds every one of them.
+                    if (moreBrowseId == null) return@async shelf
                     val fullItems = runCatching {
                         itemsPaged(moreBrowseId, shelf.moreParams)
                     }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-                    if (fullItems.isNullOrEmpty()) shelf else shelf.copy(items = fullItems)
+                    if (!fullItems.isNullOrEmpty() && expandsShelf(shelf, fullItems)) shelf.copy(items = fullItems) else shelf
                 }
             }
             val fullSongs = fullSongsDeferred.await()
@@ -1223,6 +1222,17 @@ object YtMusicRepository {
             val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs else page.songs
             page.copy(songs = resolvedSongs, sections = fullShelves)
         }
+    }
+
+    /**
+     * Whether a shelf's linked full list is that shelf, grown: it has to hold every card the
+     * landing page showed. A release shelf (Albums, Singles & EPs) whose list came back as other
+     * artists' records fails this and keeps its own cards, rather than the shelf being dropped —
+     * dropping it is what left artist pages with no albums at all (impin2rex/Laya#78).
+     */
+    internal fun expandsShelf(shelf: HomeShelf, fullItems: List<ShelfItem>): Boolean {
+        val keys = fullItems.mapTo(HashSet()) { it.browseId ?: it.videoId ?: it.title }
+        return shelf.items.all { (it.browseId ?: it.videoId ?: it.title) in keys }
     }
 
     private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
