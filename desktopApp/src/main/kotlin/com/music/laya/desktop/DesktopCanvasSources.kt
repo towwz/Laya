@@ -30,19 +30,52 @@ enum class DesktopCanvasSource { SPOTIFY, OTHER }
 /**
  * Case, accents and punctuation all differ between YouTube Music, Apple and Tidal for the same
  * release. Fold all three away before comparing.
+ *
+ * Letters of every script are kept. Keeping only a-z blanked Hangul, kana and CJK: "한로로" came out
+ * empty, so a Korean or Japanese artist never matched (and any two such titles compared equal). The
+ * shared CanvasArtwork had this fixed already; this copy had not.
  */
 internal fun String.normalizeForCanvasMatch(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
+        // NFD split Hangul into jamo; put the syllables back.
+        .let { Normalizer.normalize(it, Normalizer.Form.NFC) }
 
-internal fun splitCanvasArtists(raw: String): List<String> =
-    raw.split(ARTIST_SEPARATORS)
-        .map { it.normalizeForCanvasMatch() }
-        .filter { it.isNotBlank() }
+/**
+ * Every name a title or a credit goes by, normalized. YouTube Music writes many in two languages —
+ * "あのバンド - That band", "춤 (CHOOM)", "비비 (BIBI)", "Yorushika(ヨルシカ)" — where the catalogues
+ * carry one of them, so each half counts as well as the whole.
+ */
+internal fun canvasNames(raw: String): Set<String> {
+    val whole = raw.trim()
+    val parts = buildList {
+        add(whole)
+        BILINGUAL_PARENS.find(whole)?.let { add(it.groupValues[1]); add(it.groupValues[2]) }
+        whole.split(" - ").takeIf { it.size == 2 }?.let(::addAll)
+    }
+    return parts.map { it.normalizeForCanvasMatch() }.filter { it.isNotBlank() }.toSet()
+}
+
+private val BILINGUAL_PARENS = Regex("""^(.+?)\s*[(（]([^()（）]+)[)）]$""")
+
+/** Whether [got] is [want] under any of the names either goes by. */
+internal fun canvasNameMatches(got: String, want: String): Boolean {
+    val names = canvasNames(want)
+    return canvasNames(got).any { it in names }
+}
+
+/** The credited artists in [raw], each as the set of names it goes by. */
+internal fun splitCanvasArtists(raw: String): List<Set<String>> =
+    raw.split(ARTIST_SEPARATORS).map(::canvasNames).filter { it.isNotEmpty() }
+
+/** Every artist [wanted] lists is among [credited], under one of its names. */
+internal fun canvasArtistsCovered(wanted: List<Set<String>>, credited: List<Set<String>>): Boolean =
+    wanted.isNotEmpty() && credited.isNotEmpty() &&
+        wanted.all { want -> credited.any { names -> names.any(want::contains) } }
 
 private val ARTIST_SEPARATORS = Regex(
     "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
@@ -56,11 +89,8 @@ internal fun canvasMatches(
     wantName: String,
     wantArtist: String,
 ): Boolean {
-    if (gotName.normalizeForCanvasMatch() != wantName.normalizeForCanvasMatch()) return false
-    val wanted = splitCanvasArtists(wantArtist)
-    val credited = gotArtists.map { it.normalizeForCanvasMatch() }.filter { it.isNotBlank() }
-    if (wanted.isEmpty() || credited.isEmpty()) return false
-    return wanted.all { want -> credited.any { it == want } }
+    if (!canvasNameMatches(gotName, wantName)) return false
+    return canvasArtistsCovered(splitCanvasArtists(wantArtist), gotArtists.flatMap(::splitCanvasArtists))
 }
 
 // ── HTTP, shared by every provider ──────────────────────────────────────────
@@ -283,17 +313,14 @@ internal object DesktopAppleMusicCanvas {
         val hitAlbum = if (albumIsSelf) hitName else attributes.text("albumName").orEmpty()
         if (isCompilation(hitName) || isCompilation(hitAlbum)) return null
 
-        val wanted = splitCanvasArtists(artist)
-        val credited = splitCanvasArtists(hitArtist)
-        if (wanted.isEmpty() || credited.isEmpty()) return null
-        if (!wanted.all { want -> credited.any { it == want } }) return null
+        if (!canvasArtistsCovered(splitCanvasArtists(artist), splitCanvasArtists(hitArtist))) return null
 
         var score = 10
-        val wantTitle = title.normalizeForCanvasMatch()
-        val hitTitle = hitName.normalizeForCanvasMatch()
+        val wantTitles = canvasNames(title)
+        val hitTitles = canvasNames(hitName)
         score += when {
-            hitTitle == wantTitle -> 15
-            hitTitle.contains(wantTitle) || wantTitle.contains(hitTitle) -> 7
+            hitTitles.any { it in wantTitles } -> 15
+            hitTitles.any { hit -> wantTitles.any { hit.contains(it) || it.contains(hit) } } -> 7
             // Same artist, different song — the mismatch that has to be kept out.
             else -> -10
         }
@@ -511,17 +538,15 @@ internal object DesktopCommunityCanvas {
 
     fun search(title: String, artist: String, album: String?): DesktopCanvasArtwork? {
         val index = manifest().ifEmpty { return null }
-        val wantTitle = title.normalizeForCanvasMatch()
-        val wantArtist = artist.normalizeForCanvasMatch()
+        val wantTitles = canvasNames(title)
+        val wantArtists = canvasNames(artist)
         val wantAlbum = album?.normalizeForCanvasMatch()
+        if (wantTitles.isEmpty() || wantArtists.isEmpty()) return null
         // Contributors write titles as they please, so this side matches on containment. The album
         // check is what keeps it honest when one is known.
         val hit = index.firstOrNull { entry ->
-            val song = entry.song.normalizeForCanvasMatch()
-            val credited = entry.artist.normalizeForCanvasMatch()
             val listed = entry.album.normalizeForCanvasMatch()
-            song.isNotBlank() && (wantTitle.contains(song) || song.contains(wantTitle)) &&
-                credited.isNotBlank() && (wantArtist.contains(credited) || credited.contains(wantArtist)) &&
+            overlaps(canvasNames(entry.song), wantTitles) && overlaps(canvasNames(entry.artist), wantArtists) &&
                 (listed.isBlank() || wantAlbum.isNullOrBlank() || listed == wantAlbum)
         } ?: return null
         return DesktopCanvasArtwork(hit.url, null, hit.song, hit.artist, hit.album.ifBlank { null })
@@ -531,17 +556,18 @@ internal object DesktopCommunityCanvas {
      * every clip on a release is usually the same loop anyway. */
     fun searchAlbum(album: String, artist: String): DesktopCanvasArtwork? {
         val index = manifest().ifEmpty { return null }
-        val wantAlbum = album.normalizeForCanvasMatch()
-        val wantArtist = artist.normalizeForCanvasMatch()
-        if (wantAlbum.isBlank()) return null
+        val wantAlbums = canvasNames(album)
+        val wantArtists = canvasNames(artist)
+        if (wantAlbums.isEmpty() || wantArtists.isEmpty()) return null
         val hit = index.firstOrNull { entry ->
-            val listed = entry.album.normalizeForCanvasMatch()
-            val credited = entry.artist.normalizeForCanvasMatch()
-            listed == wantAlbum && credited.isNotBlank() &&
-                (wantArtist.contains(credited) || credited.contains(wantArtist))
+            canvasNames(entry.album).any { it in wantAlbums } && overlaps(canvasNames(entry.artist), wantArtists)
         } ?: return null
         return DesktopCanvasArtwork(hit.url, null, hit.album, hit.artist, hit.album)
     }
+
+    /** One of [got]'s names contains one of [want]'s, or the other way round; blanks never count. */
+    private fun overlaps(got: Set<String>, want: Set<String>): Boolean =
+        got.any { g -> want.any { w -> g.contains(w) || w.contains(g) } }
 
     @Synchronized
     private fun manifest(): List<Entry> {
