@@ -60,7 +60,12 @@ class ZarzException(message: String) : Exception(message)
  * for a session id and secret. Every call after that is HMAC-signed with a key that rolls every
  * [WINDOW_SECONDS]. The broker scopes a session to [appVersion], so each provider holds its own.
  */
-class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
+class ZarzSession(
+    val appVersion: String,
+    /** The network; tests hand in the broker's answers here. Before [userAgent], so callers keep its trailing lambda. */
+    private val transport: (HttpRequest) -> HttpResponse = NetHttp::execute,
+    private val userAgent: () -> String,
+) {
 
     @Serializable
     private data class Record(
@@ -250,6 +255,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     private suspend fun call(method: String, path: String, text: String?, headers: Map<String, String>): JsonObject {
         refresh(onlyIfDue = true)
         var providerRetries = 0
+        var recheckedSession = false
         while (true) {
             val current = record
             if (!current.usable(Clock.System.now())) {
@@ -274,6 +280,15 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                 (response.code == 401 && code == "SESSION_INVALID") || (response.code == 428 && code == "VERIFY_REQUIRED") -> {
                     mutex.withLock { lose(current) }
                     throw VerificationRequired()
+                }
+                // A plain 403 ("Forbidden") is also what a session retired by another copy's renewal gets. Asking
+                // to renew tells the two apart: refused, refresh() drops the session and the loop asks for
+                // verification; renewed, the call is tried once more on the new secret.
+                response.code == 403 && !recheckedSession -> {
+                    recheckedSession = true
+                    if (!refresh(onlyIfDue = false) && record.usable(Clock.System.now())) {
+                        throw ZarzException("HTTP 403 for $path" + (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()))
+                    }
                 }
                 else -> throw ZarzException(
                     "HTTP ${response.code} for $path" + (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()),
@@ -302,6 +317,13 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                 )
                 TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt}")
                 true
+            } else if (response.code in REVOKED) {
+                // The broker no longer knows this session: another copy of Laya renewed it (a renewal hands out a
+                // new secret and retires the old), or it was revoked. Kept, it only failed every request quietly
+                // while playback fell back to YouTube; lost, the listener is asked to verify again.
+                TrackLog.w(TAG, "$appVersion: session refused on renewal (HTTP ${response.code}); verify again")
+                lose(record)
+                false
             } else {
                 TrackLog.w(TAG, "$appVersion: session refresh returned HTTP ${response.code}")
                 false
@@ -311,7 +333,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     private suspend fun send(method: String, url: String, body: String?, headers: Map<String, String>): HttpResponse =
         withContext(ioDispatcher) {
-            NetHttp.execute(
+            transport(
                 HttpRequest(
                     url = url,
                     method = method,
@@ -340,6 +362,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val WINDOW_SECONDS = 300L
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val PROVIDER_RETRY_MS = 1_500L
+        /** What the broker answers a renewal of a session it no longer holds: invalid, forbidden, or verify first. */
+        private val REVOKED = setOf(401, 403, 428)
         private const val TAG = "Laya"
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
