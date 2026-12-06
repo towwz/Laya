@@ -1,8 +1,12 @@
 package com.music.laya.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,6 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.music.laya.data.sources.lossless.LosslessStore
 import kotlinx.coroutines.Job
@@ -59,15 +68,18 @@ internal object DesktopLosslessReverify {
     }
 }
 
+
 /**
- * Asks to verify [kind] again after its session ran out. Verifying opens the same browser check
- * the Sources page does; once the session is verified the caller switches the source back on and
- * stops showing this. [onLater] keeps it off and stops asking.
+ * A strip across the top of the window, not a dialog: a session that ran out while Laya was closed used to
+ * stop everything at start with a box that had to be answered first. The music plays meanwhile — from YouTube
+ * until the source is back — and the strip offers the browser check the Sources page does. Once verified the
+ * caller switches the source back on and drops the strip; [onLater] keeps it off and stops asking.
  */
 @Composable
-internal fun DesktopLosslessReverifyDialog(
+internal fun DesktopLosslessReverifyBanner(
     kind: DesktopSourceKind,
     onLater: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var job by remember(kind) { mutableStateOf<Job?>(null) }
@@ -90,44 +102,49 @@ internal fun DesktopLosslessReverifyDialog(
         }
     }
     val running = job != null
-    AlertDialog(
-        onDismissRequest = {},
-        title = {
-            Text(DesktopStrings.format("d_lossless_reverify_title", kind.label, fallback = "%1\$s session ended"))
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (running) {
-                        DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
-                    } else {
-                        DesktopStrings.format(
-                            "d_lossless_reverify_body", kind.label,
-                            fallback = "%1\$s was switched off because its session ended while Laya was closed or could not be renewed. Verify again to switch it back on.",
-                        )
-                    },
-                    color = DesktopSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    Row(
+        modifier = modifier
+            .widthIn(max = 720.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF2A2A2E).copy(alpha = 0.96f))
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                DesktopStrings.format("d_lossless_reverify_title", kind.label, fallback = "%1\$s session ended"),
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                error ?: if (running) {
+                    DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
+                } else {
+                    DesktopStrings.format(
+                        "d_lossless_reverify_banner", kind.label,
+                        fallback = "Playing from other sources until %1\$s is verified again",
+                    )
+                },
+                color = if (error != null) MaterialTheme.colorScheme.error else DesktopSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (!running) {
+            TextButton(onClick = ::start) {
+                Text(DesktopStrings["d_lossless_reverify_verify", "Verify again"], color = DesktopAccent)
             }
-        },
-        confirmButton = {
-            if (!running) {
-                TextButton(onClick = ::start) { Text(DesktopStrings["d_lossless_reverify_verify", "Verify again"]) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                job?.cancel()
-                job = null
-                onLater()
-            }) {
-                Text(
-                    if (running) DesktopStrings["cancel", "Cancel"]
-                    else DesktopStrings["d_lossless_reverify_later", "Later"],
-                )
-            }
-        },
-    )
+        }
+        TextButton(onClick = {
+            job?.cancel()
+            job = null
+            if (!running) onLater()
+        }) {
+            Text(
+                if (running) DesktopStrings["cancel", "Cancel"] else DesktopStrings["d_lossless_reverify_later", "Later"],
+                color = DesktopSecondary,
+            )
+        }
+    }
 }

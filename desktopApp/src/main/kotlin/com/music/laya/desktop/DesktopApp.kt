@@ -1,5 +1,6 @@
 package com.music.laya.desktop
 
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Storage
@@ -924,9 +925,8 @@ fun LayaDesktopApp() {
             DesktopTrackLog.log("${kind.label}: verified again; switched back on")
         }
     }
-    reverifyPending.firstOrNull { !losslessVerified(it) }?.let { kind ->
-        DesktopLosslessReverifyDialog(kind = kind, onLater = { DesktopLosslessReverify.clear(kind) })
-    }
+    // Offered by a strip over the page (below, beside the toasts) rather than a dialog that stops everything.
+    val reverifyKind = reverifyPending.firstOrNull { !losslessVerified(it) }
     var sourceStatus by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val youtubeSourceEnabled = sourceConfigs.any {
         it.kind == DesktopSourceKind.YOUTUBE && it.enabled
@@ -4270,6 +4270,15 @@ fun LayaDesktopApp() {
                                 )
                             }
                         }
+                        reverifyKind?.let { kind ->
+                            DesktopLosslessReverifyBanner(
+                                kind = kind,
+                                onLater = { DesktopLosslessReverify.clear(kind) },
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 64.dp, start = 24.dp, end = 24.dp),
+                            )
+                        }
                         val message by DesktopPlayerHost.messages.collectAsState()
                         LaunchedEffect(message) {
                             if (message != null) {
@@ -6221,7 +6230,18 @@ private fun DesktopArtistPage(
                 // Android caps the top-songs block and pages it sideways so the release shelves are
                 // not buried under a hundred rows.
                 val top = artist.songs.take(MAX_ARTIST_SONGS)
-                Box(Modifier.fillMaxSize()) {
+                val releases = remember(artist) { DesktopDiscography.releases(artist.sections) }
+                // The shelf a "Show all" opened the full discography on; null while the page shows.
+                var discography by remember(artist) { mutableStateOf<String?>(null) }
+                if (discography != null) {
+                    DesktopArtistDiscography(
+                        name = name,
+                        releases = releases,
+                        initialShelf = discography?.takeIf { releases.map(DesktopDiscography.Release::shelf).distinct().size > 1 },
+                        onBack = { discography = null },
+                        onItemClick = { onShelfItemClick(it, name) },
+                    )
+                } else Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         contentPadding = pagePadding(bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -6321,7 +6341,19 @@ private fun DesktopArtistPage(
                         artist.sections.forEach { shelf ->
                             item(key = "artist-shelf-${shelf.title}") {
                                 Box(Modifier.padding(top = 18.dp)) {
-                                    DesktopShelf(shelf, onItemClick = onShelfItemClick)
+                                    DesktopShelf(
+                                        shelf,
+                                        onItemClick = onShelfItemClick,
+                                        trailing = if (DesktopDiscography.isReleaseShelf(shelf) && releases.size > 1) {
+                                            {
+                                                TextButton(onClick = { discography = shelf.title }) {
+                                                    Text(DesktopStrings["show_all", "Show all"], color = DesktopSecondary)
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -6335,6 +6367,94 @@ private fun DesktopArtistPage(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The artist's releases as one grid — [DesktopDiscography] — opened from a release shelf's "Show all",
+ * starting on that shelf, with the others a chip away.
+ */
+@Composable
+private fun DesktopArtistDiscography(
+    name: String,
+    releases: List<DesktopDiscography.Release>,
+    initialShelf: String?,
+    onBack: () -> Unit,
+    onItemClick: (ShelfItem) -> Unit,
+) {
+    var shelf by remember(initialShelf) { mutableStateOf(initialShelf) }
+    var sort by remember { mutableStateOf(DesktopDiscography.Sort.NEWEST) }
+    val shelves = remember(releases) { releases.map { it.shelf }.distinct() }
+    val shown = remember(releases, shelf, sort) { DesktopDiscography.arrange(releases, shelf, sort) }
+    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = DesktopPageGutter - 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, DesktopStrings["back", "Back"]) }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    DesktopStrings.format("d_discography_count", shown.size, fallback = "Discography · %1\$d releases"),
+                    color = DesktopSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = DesktopPageGutter),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (shelves.size > 1) {
+                FilterChip(
+                    colors = desktopChipColors(),
+                    selected = shelf == null,
+                    onClick = { shelf = null },
+                    label = { Text(DesktopStrings["d_discography_all", "All"]) },
+                )
+                shelves.forEach { title ->
+                    FilterChip(
+                        colors = desktopChipColors(),
+                        selected = shelf == title,
+                        onClick = { shelf = title },
+                        label = { Text(title) },
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            DesktopDiscography.Sort.entries.forEach { option ->
+                FilterChip(
+                    colors = desktopChipColors(),
+                    selected = sort == option,
+                    onClick = { sort = option },
+                    label = {
+                        Text(
+                            when (option) {
+                                DesktopDiscography.Sort.NEWEST -> DesktopStrings["d_sort_newest", "Newest"]
+                                DesktopDiscography.Sort.OLDEST -> DesktopStrings["d_sort_oldest", "Oldest"]
+                                DesktopDiscography.Sort.TITLE -> DesktopStrings["d_sort_title", "Title"]
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 158.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = pagePadding(bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            gridItems(shown, key = { it.item.browseId ?: it.item.title }) { release ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    DesktopShelfCard(release.item, onItemClick)
                 }
             }
         }
@@ -7451,6 +7571,47 @@ private fun DesktopSettingsScreen(
                             DesktopAppearanceSettings::setAmbientBackdrop,
                         )
                     }
+                    val renderTitle = DesktopStrings["d_render_mode", "Rendering"]
+                    val renderSubtitle = DesktopStrings[
+                        "d_render_mode_subtitle",
+                        "If the window or mini player stays black or blank, try OpenGL or Software",
+                    ]
+                    if (settingsRowVisible(renderTitle, renderSubtitle)) {
+                        val renderChoice by DesktopRenderSetting.selected.collectAsState()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            Text(renderTitle, fontWeight = FontWeight.Medium)
+                            Text(renderSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DesktopRenderApi.offered.forEach { option ->
+                                    FilterChip(
+                                        colors = desktopChipColors(),
+                                        selected = renderChoice == option,
+                                        onClick = { DesktopRenderSetting.set(option) },
+                                        label = { Text(option.label) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                when {
+                                    DesktopRenderSetting.overriddenBy != null -> DesktopStrings.format(
+                                        "d_render_overridden", DesktopRenderSetting.overriddenBy.orEmpty(),
+                                        fallback = "Set to %1\$s from outside Laya, which wins over this setting",
+                                    )
+                                    renderChoice != DesktopRenderSetting.startedWith -> DesktopStrings[
+                                        "d_render_restart", "Takes effect the next time Laya starts",
+                                    ]
+                                    else -> DesktopStrings.format(
+                                        "d_render_in_use", DesktopRenderSetting.actual ?: "…",
+                                        fallback = "Drawing with %1\$s",
+                                    )
+                                },
+                                color = DesktopSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     val systemFont by DesktopAppearanceSettings.systemFont.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_system_font", "Use system font"],
@@ -7563,6 +7724,17 @@ private fun DesktopSettingsScreen(
                         DesktopUpdateFlow.describe(updateStatus),
                         onClick = if (updateBusy) null else ({ DesktopUpdateFlow.start(byHand = true) }),
                     )
+                    var reportingProblem by remember { mutableStateOf(false) }
+                    SettingsRow(
+                        Icons.Rounded.BugReport,
+                        DesktopStrings["d_report_problem", "Report a problem"],
+                        DesktopStrings[
+                            "d_report_problem_subtitle",
+                            "Gather version, system, display and recent log details for a GitHub issue",
+                        ],
+                        onClick = { reportingProblem = true },
+                    )
+                    if (reportingProblem) DesktopProblemReportDialog { reportingProblem = false }
                     val preferMusicOnly by DesktopAppearanceSettings.preferMusicOnly.collectAsState()
                     SettingsToggle(
                         DesktopStrings["prefer_music_only", "Prefer music-only version"],
@@ -8788,9 +8960,11 @@ private fun DesktopShelf(
     shelf: HomeShelf,
     onItemClick: (ShelfItem, String?) -> Unit,
     gutter: Dp = DesktopPageGutter,
+    /** An action at the far end of the heading, e.g. the artist page's "Show all". */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Column {
-        SectionTitle(shelf.title, shelf.subtitle, gutter)
+        SectionTitle(shelf.title, shelf.subtitle, gutter, trailing)
         DesktopScrollableRow(gutter = gutter) {
             items(shelf.items, key = { it.videoId ?: it.browseId ?: it.title }) { item ->
                 DesktopShelfCard(item) { onItemClick(it, shelf.title) }

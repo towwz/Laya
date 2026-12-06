@@ -34,6 +34,8 @@ fun main() {
     // One Laya at a time: a second launch shows the running one's window and ends here, before it
     // starts a second VPN tunnel or touches a stored session.
     if (!DesktopSingleInstance.claim()) return
+    // Skiko reads its graphics API once, when it first loads: the setting has to be in place before any window.
+    DesktopRenderSetting.apply()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     // Same reason: the WebView's HTTP client reads the default proxy selector once, at its first request.
@@ -133,6 +135,11 @@ private fun desktopMain() = application {
     ) {
         val composeWindow = window
         val openingSize = remember { state.size }
+        LaunchedEffect(composeWindow) {
+            // Skiko settles on its API (falling back if the first fails) with the first frames drawn.
+            kotlinx.coroutines.delay(3_000)
+            DesktopRenderSetting.recordActual(composeWindow)
+        }
         LaunchedEffect(composeWindow) {
             DesktopWindowVisibility.attachWindow(composeWindow)
             // AWT's default is white, and it is what shows for the frame or two a moved or resized

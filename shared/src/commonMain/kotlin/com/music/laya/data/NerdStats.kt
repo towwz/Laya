@@ -275,6 +275,13 @@ object NerdStats {
      */
     val racingLossless = MutableStateFlow<Set<String>>(emptySet())
 
+    /**
+     * Why the lossless sources gave nothing for a track, keyed by its videoId: a short line such as
+     * "Qobuz session expired", shown under the badge while a lossy copy plays. The desktop fills it in;
+     * it stays empty elsewhere, where the badge reads as before.
+     */
+    val losslessMisses = MutableStateFlow<Map<String, String>>(emptyMap())
+
     fun onLosslessRaceStart(videoId: String) {
         // Upgrade lookups also run for read-ahead items, so two loader threads
         // can arrive here together. Assigning `value += videoId` is a

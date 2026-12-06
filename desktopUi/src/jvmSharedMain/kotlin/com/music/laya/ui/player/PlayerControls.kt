@@ -354,13 +354,29 @@ internal fun PlaybackQualityLabel(
     // should keep saying "loading" through that stretch rather than going
     // blank only to possibly say "loading" again a moment later.
     val racingLossless by NerdStats.racingLossless.collectAsStateWithLifecycle()
-    LosslessOrStats(
-        isLoading = isLoading,
-        stillRacing = song.videoId in racingLossless,
-        losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
-        nerdStats = nerdStats,
-        modifier = modifier,
-    )
+    val losslessMisses by NerdStats.losslessMisses.collectAsStateWithLifecycle()
+    val stillRacing = song.videoId in racingLossless
+    // Why it isn't lossless, once that is settled: a lossy copy measured and no lookup still running.
+    val missNote = losslessMisses[song.videoId]
+        ?.takeIf { !stillRacing && !isLoading && nerdStats != null && nerdStats?.isLossless != true }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        LosslessOrStats(
+            isLoading = isLoading,
+            stillRacing = stillRacing,
+            losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
+            nerdStats = nerdStats,
+        )
+        if (missNote != null) {
+            Text(
+                text = missNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = LocalPlayerTint.current.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 /**
