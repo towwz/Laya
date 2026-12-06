@@ -36,6 +36,8 @@ fun main() {
     if (!DesktopSingleInstance.claim()) return
     // Skiko reads its graphics API once, when it first loads: the setting has to be in place before any window.
     DesktopRenderSetting.apply()
+    // An installer for the version now running has done its job; see DesktopUpdater.cleanUp.
+    Thread({ DesktopUpdater.cleanUp() }, "laya-update-cleanup").apply { isDaemon = true }.start()
     // Before any WebView exists, so the sign-in window can start over with an empty jar.
     DesktopWebCookies.install()
     // Same reason: the WebView's HTTP client reads the default proxy selector once, at its first request.

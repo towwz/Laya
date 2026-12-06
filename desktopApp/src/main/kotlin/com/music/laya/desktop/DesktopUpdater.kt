@@ -97,7 +97,7 @@ internal object DesktopUpdater {
                 ?.let { expectedHash(it, name) }
                 ?: return@runCatching null
 
-            val dir = File(System.getProperty("java.io.tmpdir"), "laya-update").apply { mkdirs() }
+            val dir = updateDir.apply { mkdirs() }
             // Older downloads are of no further use.
             dir.listFiles()?.filter { it.name != name }?.forEach { it.deleteRecursively() }
             val file = File(dir, name)
@@ -169,6 +169,29 @@ internal object DesktopUpdater {
             ?.get(0)?.lowercase()
             ?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
 
+    /** Where installers are downloaded to and run from. */
+    private val updateDir: File get() = File(System.getProperty("java.io.tmpdir"), "laya-update")
+
+    /**
+     * Deletes installers in [dir] for [current] or an older version: they have done their job, and each
+     * is some 340 MB. Builds before 1.9.7.5 left the MSI behind after installing it; this clears that too.
+     * A newer one, downloaded and waiting for a restart, is kept.
+     */
+    fun cleanUp(current: String = DesktopUpdateChecker.currentVersion, dir: File = updateDir) {
+        runCatching {
+            dir.listFiles()?.forEach { file ->
+                val version = installerVersion(file.name) ?: return@forEach
+                if (!DesktopUpdateChecker.isNewer(version, current) && file.delete()) {
+                    DesktopTrackLog.log("update: removed ${file.name}; $version is installed")
+                }
+            }
+        }
+    }
+
+    /** "Laya-1.9.7.4-windows-x64.msi" (or its ".part") → "1.9.7.4". */
+    internal fun installerVersion(name: String): String? =
+        Regex("""^Laya-(\d+(?:\.\d+)+(?:-beta\d*)?)-""").find(name)?.groupValues?.get(1)
+
     private fun request(url: String) = HttpRequest.newBuilder(URI(url))
         .timeout(Duration.ofMinutes(10))
         .header("User-Agent", "Laya/${DesktopUpdateChecker.currentVersion}")
@@ -196,12 +219,17 @@ internal object DesktopUpdater {
     private const val KEY_AUTOMATIC = "auto_update"
     private const val SUMS_ASSET = "SHA256SUMS"
 
-    /** Args: pid, msi, launcher. Per-user MSI, so no elevation; same upgrade code, so it upgrades. */
+    /**
+     * Args: pid, msi, launcher. Per-user MSI, so no elevation; same upgrade code, so it upgrades.
+     * The MSI (some 340 MB) is deleted once it has installed; one that failed is kept for another try,
+     * and [cleanUp] removes it once the version it carries is running.
+     */
     private val WINDOWS_SCRIPT = """
         @echo off
         :wait
         tasklist /FI "PID eq %1" 2>NUL | find "%1" >NUL && (timeout /t 1 /nobreak >NUL & goto wait)
         msiexec /i "%~2" /qn /norestart
+        if not errorlevel 1 del /q "%~2"
         start "" "%~3"
     """.trimIndent().replace("\n", "\r\n")
 
