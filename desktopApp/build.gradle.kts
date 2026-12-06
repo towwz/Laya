@@ -170,6 +170,19 @@ dependencies {
 
 tasks.withType<Test> {
     systemProperty("java.awt.headless", "true")
+    // The tests get settings of their own, apart from the installed app's: on the real node they
+    // read the user's language choice (Korean failed the English-expecting string, replay and
+    // add-on tests) and wrote their own over it. English for the system default, for the same reason.
+    systemProperty("laya.prefs.node", "com.music.laya.desktop.test")
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
+    // And a home of their own: the log, the native libraries and the models are kept under the home
+    // folder, and the tests wrote into the installed app's — its desktop.log filled with their lines,
+    // and libraries the app had loaded were left half-replaced as .partial files.
+    val testHome = layout.buildDirectory.dir("test-home").get().asFile
+    systemProperty("user.home", testHome.absolutePath)
+    listOf("XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME").forEach { environment.remove(it) }
+    doFirst { testHome.mkdirs() }
 }
 
 kotlin {
@@ -809,4 +822,19 @@ compose.desktop {
         }
     }
 
+}
+
+// `gradlew run` keeps its own settings, sessions, log and caches. Sharing the installed app's broke it: each run
+// renewed the Tidal/Qobuz sessions, which retires the secret the installed copy still held, and the two copies also
+// fought over the single-instance lock and the one log. `-Playa.realData=true` runs against the real data on purpose.
+tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
+    if (providers.gradleProperty("laya.realData").orNull != "true") {
+        val devHome = layout.buildDirectory.dir("dev-data").get().asFile
+        systemProperty("laya.prefs.node", "com.music.laya.desktop.dev")
+        environment("XDG_STATE_HOME", devHome.resolve("state").absolutePath)
+        environment("XDG_DATA_HOME", devHome.resolve("share").absolutePath)
+        environment("XDG_CONFIG_HOME", devHome.resolve("config").absolutePath)
+        environment("XDG_CACHE_HOME", devHome.resolve("cache").absolutePath)
+        doFirst { logger.lifecycle("run: dev data in ${devHome.absolutePath} (-Playa.realData=true for the installed app's)") }
+    }
 }

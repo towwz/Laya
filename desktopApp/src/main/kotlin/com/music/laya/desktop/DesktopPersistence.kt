@@ -12,7 +12,7 @@ import java.util.prefs.Preferences
 
 /** Small OS-backed store for desktop state; no Android Context is required. */
 class DesktopPersistence {
-    internal val preferences = Preferences.userRoot().node("com.music.laya.desktop")
+    internal val preferences = Preferences.userRoot().node(DESKTOP_PREFERENCES_NODE)
     private val sourceJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -351,3 +351,11 @@ private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
         })
     },
 ).joinToString("#")
+
+/**
+ * Where the desktop keeps its settings in the OS store. The tests point it elsewhere through
+ * `laya.prefs.node` (see desktopApp/build.gradle.kts): left on the real node, they read the
+ * user's own choices — a Korean UI made the English-expecting tests fail — and wrote over them.
+ */
+internal val DESKTOP_PREFERENCES_NODE: String =
+    System.getProperty("laya.prefs.node")?.takeIf { it.isNotBlank() } ?: "com.music.laya.desktop"
