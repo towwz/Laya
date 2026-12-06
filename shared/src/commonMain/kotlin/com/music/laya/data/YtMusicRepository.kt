@@ -1201,10 +1201,7 @@ object YtMusicRepository {
      * shelves' linked full lists are fetched in place of their first cards.
      */
     suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val parsed = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
-        // No release shelves (Albums, Singles & EPs, Appears on: every card an MPRE… release): their full lists came
-        // back mostly other artists' records. Also takes the top-release card the pages pick from them.
-        val page = parsed.copy(sections = parsed.sections.filterNot { s -> s.items.all { it.browseId?.startsWith("MPRE") == true } })
+        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
         coroutineScope {
             val fullSongsDeferred = async {
                 page.moreSongsBrowseId?.let { playlistId ->
@@ -1218,7 +1215,7 @@ object YtMusicRepository {
                         val fullItems = runCatching {
                             itemsPaged(moreBrowseId, shelf.moreParams)
                         }.getOrNull()
-                        if (!fullItems.isNullOrEmpty()) {
+                        if (!fullItems.isNullOrEmpty() && expandsShelf(shelf, fullItems)) {
                             shelf.copy(items = fullItems)
                         } else {
                             shelf
@@ -1233,6 +1230,17 @@ object YtMusicRepository {
             val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs else page.songs
             page.copy(songs = resolvedSongs, sections = fullShelves)
         }
+    }
+
+    /**
+     * Whether a shelf's linked full list is that shelf, grown: it has to hold every card the
+     * landing page showed. A release shelf (Albums, Singles & EPs) whose list came back as other
+     * artists' records fails this and keeps its own cards, rather than the shelf being dropped —
+     * dropping it is what left artist pages with no albums at all (impin2rex/Laya#78).
+     */
+    internal fun expandsShelf(shelf: HomeShelf, fullItems: List<ShelfItem>): Boolean {
+        val keys = fullItems.mapTo(HashSet()) { it.browseId ?: it.videoId ?: it.title }
+        return shelf.items.all { (it.browseId ?: it.videoId ?: it.title) in keys }
     }
 
     private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
