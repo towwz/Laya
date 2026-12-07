@@ -421,4 +421,6 @@
     <string name="d_sort_oldest">오래된순</string>
     <string name="d_sort_title">제목순</string>
     <string name="d_render_mode_subtitle_mac">창이나 미니 플레이어가 검거나 비어 보이면 소프트웨어로 바꿔 보세요</string>
+    <string name="lossless_verified_until">인증됨 · %1$s까지</string>
+    <string name="lossless_verify_expired_notice">%1$s 인증이 만료됐어요. 무손실 재생을 계속하려면 소스에서 다시 켜 주세요.</string>
 </resources>
