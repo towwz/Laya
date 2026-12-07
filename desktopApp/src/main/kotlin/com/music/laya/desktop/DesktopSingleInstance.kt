@@ -1,21 +1,17 @@
 package com.music.laya.desktop
 
-import com.sun.jna.Library
-import com.sun.jna.Native
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.ServerSocket
-import java.net.Socket
+import java.nio.ByteBuffer
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
-import java.util.UUID
 
 /**
  * One Laya at a time.
@@ -23,16 +19,15 @@ import java.util.UUID
  * Two copies each started their own WireGuard tunnel on the same key, and the server followed
  * whichever spoke last, so both lost their connection by turns (YouTube Music pages loading for
  * ever), and both renewed the same Tidal/Qobuz session. The first copy holds a lock file and
- * listens on the loopback interface; a second one asks it to show its window and exits before
+ * listens on a Unix domain socket beside it; a second one asks it to show its window and exits before
  * touching the network, the VPN or any stored session.
  */
 internal object DesktopSingleInstance {
 
     private const val LOCK_FILE = "instance.lock"
-    private const val PORT_FILE = "instance.port"
-    private const val CONNECT_TIMEOUT_MS = 1_000
-    private const val READ_TIMEOUT_MS = 2_000
-    private const val PORT_WAIT_MS = 3_000L
+    private const val SOCKET_FILE = "instance.sock"
+    private const val SHOW = "show"
+    private const val SOCKET_WAIT_MS = 3_000L
 
     // Held for the life of the process: the OS releases the lock when it ends, however it ends.
     private var channel: FileChannel? = null
@@ -73,27 +68,24 @@ internal object DesktopSingleInstance {
     }
 
     private fun listen(dir: Path) {
-        val server = runCatching { ServerSocket(0, 4, InetAddress.getLoopbackAddress()) }.getOrElse {
+        // A Unix domain socket beside the lock, not a loopback TCP port: nothing on the network
+        // side (the app VPN's route, its leak lint) has to make room for it, and only this user's
+        // processes can reach a socket in their own state folder.
+        val path = dir.resolve(SOCKET_FILE)
+        val server = runCatching {
+            Files.deleteIfExists(path) // left by a copy that ended without closing it; the lock is ours now
+            ServerSocketChannel.open(StandardProtocolFamily.UNIX).apply { bind(UnixDomainSocketAddress.of(path)) }
+        }.getOrElse {
             DesktopTrackLog.log("instance: could not listen for a second launch: ${it.message}")
             return
         }
-        val token = UUID.randomUUID().toString()
-        val pid = ProcessHandle.current().pid()
-        runCatching {
-            Files.writeString(dir.resolve(PORT_FILE), "${server.localPort} $token $pid", StandardCharsets.UTF_8)
-        }.onFailure {
-            DesktopTrackLog.log("instance: could not record the port: ${it.message}")
-            server.close()
-            return
-        }
         Thread({
-            while (!server.isClosed) {
+            while (server.isOpen) {
                 val client = runCatching { server.accept() }.getOrNull() ?: continue
                 runCatching {
-                    client.use { socket ->
-                        socket.soTimeout = READ_TIMEOUT_MS
-                        val line = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine()
-                        if (line == "show $token") {
+                    client.use { channel ->
+                        val line = Channels.newReader(channel, StandardCharsets.UTF_8).buffered().readLine()
+                        if (line == SHOW) {
                             DesktopTrackLog.log("instance: a second launch asked for the window")
                             onShowRequested()
                         }
@@ -104,40 +96,17 @@ internal object DesktopSingleInstance {
     }
 
     private fun askRunningToShow(dir: Path) {
-        // The first copy may have taken the lock a moment ago and not yet written its port.
-        val deadline = System.currentTimeMillis() + PORT_WAIT_MS
-        var record: List<String>? = null
-        while (record == null && System.currentTimeMillis() < deadline) {
-            record = runCatching { Files.readString(dir.resolve(PORT_FILE)).trim().split(' ') }
-                .getOrNull()?.takeIf { it.size == 3 && it[0].toIntOrNull() != null }
-            if (record == null) Thread.sleep(100)
-        }
-        val (port, token, pid) = record ?: run {
-            DesktopTrackLog.log("instance: the running Laya left no port to reach it on")
-            return
-        }
-        // This launch came from the user, so Windows lets it hand the right to come to the
-        // front to the running copy; without that, toFront() only flashes the taskbar button.
-        // On macOS the running copy activates itself (DesktopWindowVisibility.show).
-        pid.toIntOrNull()?.let(::allowForeground)
+        // The first copy may have taken the lock a moment ago and not yet opened its socket.
+        val path = dir.resolve(SOCKET_FILE)
+        val deadline = System.currentTimeMillis() + SOCKET_WAIT_MS
+        while (!Files.exists(path) && System.currentTimeMillis() < deadline) Thread.sleep(100)
         runCatching {
-            // NO_PROXY: the app VPN's route is not installed yet, and this is loopback anyway.
-            Socket(Proxy.NO_PROXY).use { socket ->
-                socket.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port.toInt()), CONNECT_TIMEOUT_MS)
-                socket.getOutputStream().write("show $token\n".toByteArray(StandardCharsets.UTF_8))
-                socket.getOutputStream().flush()
+            SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                channel.connect(UnixDomainSocketAddress.of(path))
+                channel.write(ByteBuffer.wrap("$SHOW\n".toByteArray(StandardCharsets.UTF_8)))
             }
         }.onFailure { DesktopTrackLog.log("instance: could not reach the running Laya: ${it.message}") }
-    }
-
-    private interface User32Foreground : Library {
-        fun AllowSetForegroundWindow(dwProcessId: Int): Boolean
-    }
-
-    private fun allowForeground(pid: Int) {
-        if (!DesktopPlatform.isWindows) return
-        runCatching {
-            Native.load("user32", User32Foreground::class.java).AllowSetForegroundWindow(pid)
-        }.onFailure { DesktopTrackLog.log("instance: could not pass foreground rights: ${it.message}") }
+        // On Windows a launch could hand its right to come to the front; on macOS the running
+        // copy activates itself (DesktopWindowVisibility.show).
     }
 }
