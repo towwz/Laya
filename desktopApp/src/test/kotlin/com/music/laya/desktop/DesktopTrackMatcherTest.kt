@@ -62,4 +62,64 @@ class DesktopTrackMatcherTest {
         val candidate = song("t", "Crazy In Love", "Beyoncé, JAY-Z", "3:56")
         assertSame(candidate, DesktopTrackMatcher.best(listOf(candidate), target))
     }
+
+    @Test
+    fun `a Japanese title with its translation after a dash is asked for by the Japanese`() {
+        val target = song("v", "ひみつ基地 - Secret base", "kessoku band", "3:47")
+        assertEquals(
+            listOf("ひみつ基地 kessoku band", "ひみつ基地", "secret base kessoku band"),
+            DesktopTrackMatcher.queries(target),
+        )
+        val tidal = song("t", "ひみつ基地", "kessoku band", "3:48")
+        assertSame(tidal, DesktopTrackMatcher.best(listOf(tidal), target))
+        val other = song("o", "カラカラ", "kessoku band", "3:47")
+        assertNull(DesktopTrackMatcher.best(listOf(other), target))
+    }
+
+    @Test
+    fun `a credit with its name in another script in brackets matches either`() {
+        val target = song("v", "晴る", "Yorushika(ヨルシカ)", "4:12")
+        val latin = song("t1", "晴る", "Yorushika", "4:12")
+        val kana = song("t2", "晴る", "ヨルシカ", "4:12")
+        assertSame(latin, DesktopTrackMatcher.best(listOf(latin), target))
+        assertSame(kana, DesktopTrackMatcher.best(listOf(kana), target))
+    }
+
+    @Test
+    fun `a Hangul credit for a Japanese song matches its Latin credit only at the same length`() {
+        val target = song("v", "花になって - Be a flower", "녹황색사회", "3:52")
+        val same = song("t", "花になって", "Ryokuoushoku Shakai", "3:53")
+        val longer = song("l", "花になって", "Ryokuoushoku Shakai", "4:10")
+        assertSame(same, DesktopTrackMatcher.best(listOf(same), target))
+        assertNull(DesktopTrackMatcher.best(listOf(longer), target))
+    }
+
+    @Test
+    fun `a cover under a kana credit is not the Latin-credited original`() {
+        // Seen in the log: Tidal matched kessoku band's '青春コンプレックス' to 北澤ゆうほ's cover.
+        val target = song("v", "青春コンプレックス - seisyun complex", "kessoku band", "3:24")
+        val cover = song("c", "青春コンプレックス - from CrosSing", "北澤ゆうほ", "3:24")
+        assertNull(DesktopTrackMatcher.best(listOf(cover), target))
+    }
+
+    @Test
+    fun `a catalogue that files the song under its translation is matched by it`() {
+        // Seen in the log: Tidal and Qobuz list kessoku band's 'ひみつ基地' as 'Secret base'.
+        val target = song("v", "ひみつ基地 - Secret base", "kessoku band", "3:52")
+        val english = song("t", "Secret base", "Kessoku Band", "3:52")
+        val live = song("l", "Secret base -Fixed Star- Concert version", "Kessoku Band", "3:52")
+        val other = song("o", "That band", "kessoku band", "3:34")
+        assertSame(english, DesktopTrackMatcher.best(listOf(other, live, english), target))
+        assertNull(DesktopTrackMatcher.best(listOf(live), target))
+        val guitar = song("v2", "ギターと孤独と蒼い惑星 - Guitar, Loneliness and Blue Planet", "kessoku band", "3:49")
+        val guitarTidal = song("t2", "Guitar, Loneliness and Blue Planet", "kessoku band", "3:49")
+        assertSame(guitarTidal, DesktopTrackMatcher.best(listOf(guitarTidal), guitar))
+    }
+
+    @Test
+    fun `a version after the dash is still a version, not a translation`() {
+        val target = song("v", "Secret base", "kessoku band", "3:52")
+        val live = song("l", "Secret base - Live", "kessoku band", "3:52")
+        assertNull(DesktopTrackMatcher.best(listOf(live), target))
+    }
 }

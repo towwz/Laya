@@ -79,6 +79,17 @@ internal object DesktopLossless {
                 DesktopLosslessMisses.matched(song.videoId, provider.label, found)
                 return found
             }
+            // Said, so a track that falls back to YouTube shows why: nothing found, or what was.
+            if (candidates.isNotEmpty() || failure == null) {
+                DesktopTrackLog.log(
+                    "${provider.label}: '$query' → " + if (candidates.isEmpty()) {
+                        "no results"
+                    } else {
+                        "${candidates.size} results, none the same recording: " +
+                            candidates.take(3).joinToString { "'${it.title}' by '${it.artist}' (${it.durationText ?: "?"})" }
+                    },
+                )
+            }
         }
         DesktopLosslessMisses.miss(song.videoId, provider.label, DesktopLosslessMisses.Reason.of(failure))
         return emptyList()

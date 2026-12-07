@@ -3,15 +3,14 @@ package com.music.laya.desktop
 import com.music.laya.data.YtMusicRepository
 import com.music.laya.data.model.Song
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 
 /** Downloads resolved audio into the user's own Laya folder. */
 object DesktopDownloadManager {
@@ -25,6 +24,7 @@ object DesktopDownloadManager {
     ): Result<Song> {
         val job = currentCoroutineContext()[Job]
         if (job != null) activeJobs[song.videoId] = job
+        var pendingTags: Deferred<DesktopDownloadTags.Extras>? = null
         return try {
             require(song.localPath == null) { "This track is already local" }
             // Under "Prefer music-only version" a music video is saved as its catalogue song, as it
@@ -37,7 +37,15 @@ object DesktopDownloadManager {
                 song
             }
             fun saved(file: Path) = track.copy(localUri = file.toUri().toString(), localPath = file.toString())
-            val stream = DesktopMusicSources.resolve(track, quality, forDownload = true).getOrThrow()
+            val resolved = DesktopMusicSources.resolve(track, quality, forDownload = true).getOrThrow()
+            // YouTube's own copy is saved as AAC (.m4a) rather than Opus (.webm) when it has one:
+            // the same quality, in a file every player opens.
+            val stream = if (DesktopDownloadTransfer.chunkFor(resolved.url) != null && resolved.format.fileExtension() == "webm") {
+                DesktopStreamClient.resolveM4aForDownload(track, if (quality == "STANDARD") 128 else Int.MAX_VALUE)
+                    ?.copy(sourceId = resolved.sourceId) ?: resolved
+            } else {
+                resolved
+            }
             val directory = Path.of(System.getProperty("user.home"), "Music", "Laya")
             Files.createDirectories(directory)
             val safeName = buildString {
@@ -54,6 +62,12 @@ object DesktopDownloadManager {
             if (Files.isRegularFile(target) && Files.size(target) > 0L) {
                 return Result.success(saved(target))
             }
+            // Lyrics and cover are looked up while the audio comes down, and written in before
+            // the file takes its final name (DesktopDownloadTags).
+            if (DesktopDownloadTags.carriesTags(extension)) pendingTags = DesktopDownloadTags.prefetch(track)
+            suspend fun tagged(): DesktopDownloadTags.Extras? = pendingTags?.let { pending ->
+                DesktopDownloadTags.await(pending).also { DesktopDownloadTags.write(temporary, extension, track, it) }
+            }
 
             if (manifest) {
                 // Segments are fetched and joined whole, so there is no partial file to resume.
@@ -68,62 +82,29 @@ object DesktopDownloadManager {
                     ) { done, total -> onProgress(done, total) }
                 }
                 check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
+                val extras = tagged()
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+                DesktopDownloadTags.writeSidecar(target, extras?.lyrics)
                 return Result.success(saved(target))
             }
 
-            val existing = if (Files.isRegularFile(temporary)) Files.size(temporary) else 0L
-            val request = DesktopDownloadHttp.request(
-                stream.url,
-                DOWNLOAD_USER_AGENT,
-                stream.headers,
-                rangeFrom = existing.takeIf { it > 0L },
-            )
-            DesktopDownloadHttp.client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Download failed (HTTP ${response.code})" }
-                val body = response.body
-                val append = existing > 0L && response.code == HTTP_PARTIAL
-                val offset = if (append) existing else 0L
-                val total = response.header("Content-Range")
-                    ?.substringAfterLast('/')
-                    ?.toLongOrNull()
-                    ?.takeIf { it > 0L }
-                    ?: body.contentLength().takeIf { it > 0L }?.let { it + offset }
-                if (!append && existing > 0L) Files.deleteIfExists(temporary)
-                Files.newOutputStream(
-                    temporary,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE,
-                    if (append) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
-                ).use { output ->
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        var downloaded = offset
-                        onProgress(downloaded, total)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            if (read == 0) continue
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            onProgress(downloaded, total)
-                        }
-                    }
-                }
-            }
+            // Resumes what an earlier try left, and carries on past a connection the server cuts.
+            DesktopDownloadTransfer(stream.url, DOWNLOAD_USER_AGENT, stream.headers).into(temporary, onProgress)
             check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
+            val extras = tagged()
             runCatching {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             }.getOrElse {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
             }
+            DesktopDownloadTags.writeSidecar(target, extras?.lyrics)
             Result.success(saved(target))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
             Result.failure(failure)
         } finally {
+            pendingTags?.cancel()
             if (job != null) activeJobs.remove(song.videoId, job)
         }
     }
@@ -163,6 +144,8 @@ object DesktopDownloadManager {
     /** Deletes the file saved for [song]. Returns whether there was one to delete. */
     fun delete(song: Song): Boolean {
         val file = savedFile(song) ?: return false
+        // The timed-lyrics file saved beside it goes with it (DesktopDownloadTags.writeSidecar).
+        runCatching { Files.deleteIfExists(DesktopDownloadTags.sidecarOf(file)) }
         return runCatching { Files.deleteIfExists(file) }
             .onFailure { DesktopTrackLog.log("could not delete the download of '${song.title}': ${it.message}") }
             .getOrDefault(false)
@@ -182,7 +165,6 @@ object DesktopDownloadManager {
         }
     }
 
-    private const val HTTP_PARTIAL = 206
     private const val DOWNLOAD_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"

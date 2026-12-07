@@ -20,14 +20,23 @@ internal object DesktopDownloadHttp {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    /** A GET for [url] with the download's user agent and the stream's own headers, from [rangeFrom] on. */
-    fun request(url: String, userAgent: String, headers: Map<String, String>, rangeFrom: Long? = null): Request =
+    /**
+     * A GET for [url] with the download's user agent and the stream's own headers, from [rangeFrom]
+     * on — to [rangeTo] inclusive when given.
+     */
+    fun request(
+        url: String,
+        userAgent: String,
+        headers: Map<String, String>,
+        rangeFrom: Long? = null,
+        rangeTo: Long? = null,
+    ): Request =
         Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
             // Raw bytes, so the length and Range offsets are the file's own.
             .header("Accept-Encoding", "identity")
             .apply { headers.forEach { (name, value) -> header(name, value) } }
-            .apply { rangeFrom?.let { header("Range", "bytes=$it-") } }
+            .apply { rangeFrom?.let { header("Range", "bytes=$it-${rangeTo?.toString().orEmpty()}") } }
             .build()
 }

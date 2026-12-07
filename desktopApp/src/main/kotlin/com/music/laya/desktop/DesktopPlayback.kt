@@ -221,6 +221,28 @@ internal object DesktopStreamClient {
         )
     }
 
+    /**
+     * YouTube's AAC-in-MP4 rendition of [song] for a download, as the phone asks for it when a file
+     * leaves the app (`requireM4a`): the bytes Google serves, not a conversion, saved as `.m4a` —
+     * which Finder, the Music app and every other player open, where the Opus-in-WebM the player
+     * streams opens in few. Null when YouTube has no such rendition, or for a regular-YouTube row.
+     */
+    suspend fun resolveM4aForDownload(song: Song, maxKbps: Int): DesktopStream? {
+        if (usesRegularYouTube(song)) return null
+        val stream = runCatching {
+            withContext(Dispatchers.IO) { StreamResolver.resolveForDownload(song.videoId, maxKbps, requireM4a = true) }
+        }.onFailure { DesktopTrackLog.log("  youtube: no AAC for '${song.title}' (${it.message}); keeping Opus") }
+            .getOrNull() ?: return null
+        DesktopTrackLog.log("  youtube: downloading '${song.title}' as AAC (${stream.kbps} kbps)")
+        return DesktopStream(
+            url = stream.url,
+            format = DesktopStreamFormat(codec = "aac", kbps = stream.kbps),
+            headers = StreamResolver.mediaHeadersFor(stream.url),
+            sourceId = "youtube",
+            windowedReads = true,
+        )
+    }
+
     /** Public audio from www.youtube.com, as the iOS fork's YouTube mode plays it. */
     private suspend fun regularYouTube(song: Song, maxKbps: Int): DesktopStream = withContext(Dispatchers.IO) {
         val audio = DesktopRegularYouTube.resolve(song, lowQuality = maxKbps <= 96)
