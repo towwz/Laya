@@ -35,6 +35,8 @@ fun main() {
     // one's window and ends here, before it starts a second tunnel on the same WireGuard key or
     // renews a stored Tidal/Qobuz session. Finder and the Dock already reuse the running copy.
     if (!DesktopSingleInstance.claim()) return
+    // Skiko reads its graphics API once, when it first loads: the setting has to be in place before any window.
+    DesktopRenderSetting.apply()
     // First, before anything can open a connection, resolve a name or load JavaFX: the app VPN's
     // routing, DNS gate and proxy login (DesktopNetwork). With the VPN on, nothing leaves directly.
     DesktopNetwork.install()
@@ -152,6 +154,11 @@ private fun desktopMain() = application {
     ) {
         val composeWindow = window
         val openingSize = remember { state.size }
+        LaunchedEffect(composeWindow) {
+            // Skiko settles on its API (falling back if the first fails) with the first frames drawn.
+            kotlinx.coroutines.delay(3_000)
+            DesktopRenderSetting.recordActual(composeWindow)
+        }
         LaunchedEffect(composeWindow) {
             DesktopWindowVisibility.attachWindow(composeWindow)
             // AWT's default is white, and it is what shows for the frame or two a moved or resized

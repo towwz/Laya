@@ -22,6 +22,9 @@ internal object DesktopTrackLog {
         }.getOrNull()
     }
 
+    /** For the problem report, which reads the end of it. */
+    val path: Path? get() = file
+
     fun log(line: String) {
         val stamped = "${LocalTime.now().format(clock)}  $line"
         println("Laya: $stamped")

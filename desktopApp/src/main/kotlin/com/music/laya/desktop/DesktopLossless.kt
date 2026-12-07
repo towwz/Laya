@@ -57,16 +57,30 @@ internal object DesktopLossless {
     /** [song]'s copies in [kind]'s catalogue, most confident first; none while unverified. */
     suspend fun matches(kind: DesktopSourceKind, song: Song): List<Song> {
         val provider = provider(kind)
-        if (!provider.session.verified.value || song.title.isBlank() || song.isVideo) return emptyList()
+        if (song.title.isBlank() || song.isVideo) return emptyList()
+        if (!provider.session.verified.value) {
+            DesktopLosslessMisses.miss(
+                song.videoId, provider.label,
+                if (provider.session.expired.value) DesktopLosslessMisses.Reason.EXPIRED else DesktopLosslessMisses.Reason.UNVERIFIED,
+            )
+            return emptyList()
+        }
+        var failure: Throwable? = null
         for (query in DesktopTrackMatcher.queries(song)) {
             val candidates = runCatching { search(kind, query, 10) }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    failure = it
                     DesktopTrackLog.log("${provider.label}: search '$query' failed: ${it.message}")
                     noteSourceFailure()
                 }
                 .getOrDefault(emptyList())
-            DesktopTrackMatcher.ranked(candidates, song).ifEmpty { null }?.let { return it }
+            DesktopTrackMatcher.ranked(candidates, song).ifEmpty { null }?.let { found ->
+                DesktopLosslessMisses.matched(song.videoId, provider.label, found)
+                return found
+            }
         }
+        DesktopLosslessMisses.miss(song.videoId, provider.label, DesktopLosslessMisses.Reason.of(failure))
         return emptyList()
     }
 
@@ -97,8 +111,10 @@ internal object DesktopLossless {
         val id = song.videoId.removePrefix("$PREFIX${provider.id}:").takeIf { it != song.videoId } ?: return@runCatching null
         val stream = provider.stream(id) ?: run {
             DesktopTrackLog.log("${provider.label}: no lossless stream for track $id")
+            DesktopLosslessMisses.streamMissed(song.videoId, provider.label, null)
             return@runCatching null
         }
+        DesktopLosslessMisses.served(song.videoId, provider.label)
         DesktopTrackLog.log("${provider.label}: streaming ${stream.format.summary} for '${song.title}'")
         DesktopStream(
             url = stream.url,
@@ -112,7 +128,10 @@ internal object DesktopLossless {
         )
     }.onFailure {
         // Losing the race to another source cancels this; that is not a failure.
-        if (it !is kotlinx.coroutines.CancellationException) DesktopTrackLog.log("${provider(config.kind).label}: stream failed: ${it.message}")
+        if (it !is kotlinx.coroutines.CancellationException) {
+            DesktopTrackLog.log("${provider(config.kind).label}: stream failed: ${it.message}")
+            DesktopLosslessMisses.streamMissed(song.videoId, provider(config.kind).label, it)
+        }
     }
 
     /**
