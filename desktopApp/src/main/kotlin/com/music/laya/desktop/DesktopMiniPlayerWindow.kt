@@ -120,10 +120,18 @@ internal object DesktopMiniWindow {
 
     /** In place of the main window, as Apple Music's Switch to Mini Player does. */
     fun show() {
+        // The main window goes once this one is up (see [DesktopMiniPlayerWindow]): hiding one window while
+        // another was being made left both frozen on some graphics drivers.
         open.value = true
-        DesktopWindowVisibility.hide()
         DesktopTrayMenu.refresh()
     }
+
+    /**
+     * Transparent for its rounded card, except on Windows, where the system rounds an opaque window instead (see
+     * [DesktopWindowsCorners]): a transparent one opened blank and frozen there on some graphics drivers. Never
+     * transparent while drawing in software, which paints a transparent window gray.
+     */
+    val transparent: Boolean get() = !DesktopPlatform.isWindows && !DesktopRenderSetting.drawsInSoftware
 
     /** Back to the main window, which is what closing the mini player means. */
     fun close() = DesktopWindowVisibility.show()
@@ -150,7 +158,7 @@ internal fun DesktopMiniPlayerWindow() {
         title = "Laya",
         icon = painterResource(Res.drawable.logo),
         undecorated = true,
-        transparent = true,
+        transparent = DesktopMiniWindow.transparent,
         alwaysOnTop = true,
         resizable = false,
         // Esc, ⌘W, or the shortcut that opened it — ⌥⌘M, Ctrl+Alt+M elsewhere — as Apple Music's.
@@ -165,6 +173,15 @@ internal fun DesktopMiniPlayerWindow() {
             close
         },
     ) {
+        LaunchedEffect(window) {
+            if (!DesktopMiniWindow.transparent) {
+                window.background = java.awt.Color.BLACK
+                DesktopWindowsCorners.round(window)
+            }
+            // A few frames after this window first draws.
+            kotlinx.coroutines.delay(150)
+            if (DesktopMiniWindow.open.value) DesktopWindowVisibility.hide()
+        }
         // A switch of shape keeps the right edge where it was, as the card is docked from the right,
         // and never leaves any of it off the screen it is on.
         LaunchedEffect(compact) {
@@ -212,7 +229,7 @@ private fun WindowScope.TallMiniPlayer(playback: DesktopPlaybackState) {
     val song = playback.song
     val videoId by DesktopMiniWindow.videoId.collectAsState()
     val cover = rememberMiniCover(song, ART_PX)
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
+    Box(Modifier.fillMaxSize().clip(miniCardShape(18.dp)).background(Color.Black)) {
         WindowDraggableArea(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 cover(song?.thumbnailUrl.artworkAt(ART_PX), Modifier.fillMaxSize())
@@ -293,7 +310,7 @@ private fun WindowScope.TallMiniPlayer(playback: DesktopPlaybackState) {
 private fun WindowScope.CompactMiniPlayer(playback: DesktopPlaybackState) {
     val song = playback.song
     val cover = rememberMiniCover(song, ROW_ART_PX)
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2A2D))) {
+    Box(Modifier.fillMaxSize().clip(miniCardShape(16.dp)).background(Color(0xFF2A2A2D))) {
         // Glass from the cover itself, since the window has no system material of its own.
         cover(song?.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.fillMaxSize().blur(40.dp))
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
@@ -518,3 +535,7 @@ private val SECONDARY = Color.White.copy(alpha = 0.62f)
 private const val ART_PX = 600
 private const val EDGE_DP = 24f
 private const val MIN_SCALE = 0.7f
+
+/** The card's own rounding, which only a transparent window can show; an opaque one is rounded by the system. */
+private fun miniCardShape(radius: androidx.compose.ui.unit.Dp): androidx.compose.ui.graphics.Shape =
+    if (DesktopMiniWindow.transparent) RoundedCornerShape(radius) else androidx.compose.ui.graphics.RectangleShape

@@ -49,6 +49,13 @@ internal object DesktopRenderSetting {
     var overriddenBy: String? = null
         private set
 
+    /**
+     * Whether this run draws in software. Software drawing cannot see through a transparent window and fills it
+     * with gray instead, so windows are made opaque while it is on.
+     */
+    val drawsInSoftware: Boolean
+        get() = (overriddenBy ?: startedWith.skikoName).orEmpty().startsWith("SOFTWARE", ignoreCase = true)
+
     /** The API the window actually ended up drawing with, once it exists; see [recordActual]. */
     @Volatile
     var actual: String? = null

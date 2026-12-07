@@ -27,12 +27,14 @@ internal object DesktopWindowBackdrop {
 
     /**
      * Whether this window can carry a material: Windows 11 and the native frame. Decided once, at
-     * start, because it decides whether the window is created transparent.
+     * start, because it decides whether the window is created transparent. Never while drawing in
+     * software, which paints a transparent window gray; see [DesktopRenderSetting.drawsInSoftware].
      */
-    val available: Boolean =
+    val available: Boolean = !DesktopRenderSetting.drawsInSoftware && (
         (DesktopPlatform.isWindows && DesktopPlatform.drawsOwnWindowFrame &&
             System.getProperty("os.name").orEmpty().contains("11")) ||
-        DesktopPlatform.isMac
+            DesktopPlatform.isMac
+        )
 
     private val _selected = MutableStateFlow(
         runCatching { DesktopBackdrop.valueOf(DesktopPersistence().string(KEY, DesktopBackdrop.MICA.name)) }
