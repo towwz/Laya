@@ -31,6 +31,10 @@ import okio.Path.Companion.toOkioPath
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
+    // One Laya at a time: a second launch (open -n, the binary run directly) shows the running
+    // one's window and ends here, before it starts a second tunnel on the same WireGuard key or
+    // renews a stored Tidal/Qobuz session. Finder and the Dock already reuse the running copy.
+    if (!DesktopSingleInstance.claim()) return
     // First, before anything can open a connection, resolve a name or load JavaFX: the app VPN's
     // routing, DNS gate and proxy login (DesktopNetwork). With the VPN on, nothing leaves directly.
     DesktopNetwork.install()
