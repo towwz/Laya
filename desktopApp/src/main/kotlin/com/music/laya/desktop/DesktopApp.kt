@@ -2467,6 +2467,11 @@ fun LayaDesktopApp() {
         // resolved a minute ago should not go dark on its way back to the same clip.
         canvas = DesktopCanvasClient.cached(current)
         canvas = withContext(Dispatchers.IO) { DesktopCanvasClient.lookup(current) }
+        // Asked before the app VPN was up (the track a launch restores): once more when it is.
+        if (canvas == null && !DesktopNetwork.routeUsable()) {
+            DesktopWireGuard.state.first { it is DesktopWireGuard.State.Running }
+            canvas = withContext(Dispatchers.IO) { DesktopCanvasClient.lookup(current) }
+        }
     }
 
     LaunchedEffect(

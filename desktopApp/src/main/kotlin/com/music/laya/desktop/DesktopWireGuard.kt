@@ -144,6 +144,9 @@ object DesktopWireGuard {
     fun restart(profile: () -> ByteArray? = { DesktopKeychain.read(KEYCHAIN_ACCOUNT) }) {
         scope.launch {
             stopEngine()
+            // stopEngine() left the route "stopped", which fails every connection at once: at launch
+            // that was everything the app asked for in the seconds the keychain and the handshake take.
+            DesktopNetwork.tunnelStarting()
             _state.value = State.Starting
             val e = engine
             if (e == null) return@launch fail("WireGuard is not available in this build")

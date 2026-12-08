@@ -379,6 +379,13 @@ internal object DesktopAppleMusicCanvas {
         if (now < retryTokenAfterMs) return null
 
         val html = canvasGet(WEB_PLAYER)
+        if (html == null) {
+            // Not reached at all (offline, or the app VPN still coming up): soon again, not in half an hour.
+            // No wait at all while the VPN itself is still down: the lookup asks again once it is up.
+            retryTokenAfterMs = if (DesktopNetwork.routeUsable()) now + TOKEN_UNREACHABLE_RETRY_MS else 0L
+            DesktopTrackLog.log("canvas: could not reach Apple Music for its web player token; trying again shortly")
+            return null
+        }
         val scripts = html?.let {
             Regex("""/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js""")
                 .findAll(it).map(MatchResult::value).distinct().toList()
@@ -395,6 +402,7 @@ internal object DesktopAppleMusicCanvas {
                 .toList()
             if (candidates.isEmpty()) continue
             val (jwt, expiresAt) = candidates.firstOrNull { isWebPlayerToken(it.first) } ?: candidates.first()
+            if (cachedToken == null) DesktopTrackLog.log("canvas: Apple Music web player token ready")
             cachedToken = jwt
             tokenExpiresAtMs = expiresAt
             return jwt
@@ -420,6 +428,7 @@ internal object DesktopAppleMusicCanvas {
             payload(jwt)?.get("root_https_origin")?.toString()?.contains("music.apple.com") == true
 
     private const val TOKEN_RETRY_MS = 30L * 60 * 1000
+    private const val TOKEN_UNREACHABLE_RETRY_MS = 60L * 1000
 }
 
 // ── Tidal ───────────────────────────────────────────────────────────────────

@@ -119,6 +119,16 @@ object DesktopNetwork {
         changed.signalAll()
     }
 
+    /**
+     * The engine is being (re)started: connections wait for it (see [currentRoute]) rather than
+     * failing at once, as they would on a plain [tunnelDown].
+     */
+    internal fun tunnelStarting() = lock.withLock {
+        if (mode != Mode.VPN) return@withLock
+        route = Route.Blocked(STARTING)
+        changed.signalAll()
+    }
+
     internal fun tunnelDown(reason: String) = lock.withLock {
         if (mode != Mode.VPN) return@withLock
         route = Route.Blocked(reason)
@@ -134,6 +144,9 @@ object DesktopNetwork {
         while (isStarting(route) && remaining > 0) remaining = changed.awaitNanos(remaining)
         route
     }
+
+    /** Whether a connection can leave right now: direct, or the tunnel is up. Never waits. */
+    fun routeUsable(): Boolean = mode == Mode.DIRECT || route is Route.Tunnel
 
     private fun isStarting(r: Route) = r is Route.Blocked && r.reason == STARTING
 

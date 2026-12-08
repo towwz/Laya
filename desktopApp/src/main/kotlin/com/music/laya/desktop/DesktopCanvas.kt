@@ -163,8 +163,13 @@ object DesktopCanvasClient {
         synchronized(cache) {
             cache[key]?.let { if (it.reusable(withAlbum)) return@withLock it.artwork }
         }
+        val online = DesktopNetwork.routeUsable()
         val found = withContext(Dispatchers.IO) { lookUp() }
-        synchronized(cache) { cache[key] = Entry(found, withAlbum) }
+        // A miss while the app VPN was still coming up is no answer at all: kept, it left the track a
+        // launch started on without its clip for as long as the app stayed open.
+        if (found != null || (online && DesktopNetwork.routeUsable())) {
+            synchronized(cache) { cache[key] = Entry(found, withAlbum) }
+        }
         found
     }
 
