@@ -76,6 +76,11 @@ object DesktopNetwork {
         // JavaFX's WebView otherwise loads through a java.net.http client of its own, which cannot
         // use the SOCKS route; the URLConnection loader uses the default selector and authenticator.
         System.setProperty("com.sun.webkit.useHTTP2Loader", "false")
+        // ...but that loader goes through HttpURLConnection, which silently drops a request's `Origin`
+        // header as "restricted". WebKit sends one for every crossorigin script, gets no
+        // Access-Control-Allow-Origin back, and blocks the script: Google's sign-in page lost its own
+        // code that way, and its Next button did nothing. Read once, when HttpURLConnection loads.
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true")
         // Never let a system-wide proxy setting decide for us.
         System.setProperty("java.net.useSystemProxies", "false")
         mode = savedMode
