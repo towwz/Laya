@@ -3226,7 +3226,10 @@ fun LayaDesktopApp() {
         if (!trayIconEnabled) return@LaunchedEffect
         // The logo travels to the tray as pixels: a themed icon name would be whatever the user's
         // theme draws for a generic music player.
-        runCatching { Res.readBytes("drawable/logo.svg") }.onSuccess(tray::setIcon)
+        // On macOS only the mark, in black, which the menu bar recolours for light and dark as it does
+        // its own icons (see [DesktopAwtTray]).
+        val art = if (DesktopPlatform.isMac) "drawable/tray_mark_mac.svg" else "drawable/logo.svg"
+        runCatching { Res.readBytes(art) }.onSuccess(tray::setIcon)
     }
     LaunchedEffect(tray) {
         DesktopTrayMenu.bind(

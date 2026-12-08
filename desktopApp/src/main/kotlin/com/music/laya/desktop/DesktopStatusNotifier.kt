@@ -266,7 +266,8 @@ internal class DesktopStatusNotifierController(
 
 /** The logo, rasterised at [size] and packed the way the protocol asks for it. */
 /** The size Windows draws a tray icon at; AWT scales from it if it must. */
-private const val AWT_ICON_SIZE = 32
+/** Twice the menu bar's 22 points on macOS, for Retina screens. */
+private val AWT_ICON_SIZE = if (DesktopPlatform.isMac) 44 else 32
 
 /** The same pixels AWT wants, which counts them the other way round. */
 private fun TrayPixmap.toImage(): java.awt.image.BufferedImage {

@@ -10,6 +10,12 @@ import javax.imageio.ImageIO
 /** The tray icon on the platforms that have no StatusNotifierItem. */
 internal object DesktopAwtTray {
 
+    init {
+        // A template image: macOS draws only its shape, in the menu bar's own colour, as it does
+        // for the system's icons. Read once, when the first tray icon is made.
+        if (DesktopPlatform.isMac) System.setProperty("apple.awt.enableTemplateImages", "true")
+    }
+
     private val lock = Any()
     private var icon: TrayIcon? = null
     private var image: BufferedImage? = null
