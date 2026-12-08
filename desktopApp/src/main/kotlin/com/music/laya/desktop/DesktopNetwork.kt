@@ -213,9 +213,22 @@ object DesktopNetwork {
     /** The authenticator to hand to java.net.http clients (they do not read the default one). */
     val authenticator: Authenticator get() = ProxyLogin
 
-    /** A java.net.http client builder already routed the way this process must go. */
+    /**
+     * A java.net.http client builder already routed the way this process must go. It logs in to the
+     * tunnel's proxy with a header, not an authenticator, so a caller's own `Authorization` header
+     * still goes out (see [DesktopProxyLoginClient]).
+     */
     fun javaHttpClient(): java.net.http.HttpClient.Builder =
-        java.net.http.HttpClient.newBuilder().proxy(httpSelector).authenticator(ProxyLogin)
+        DesktopProxyLoginClient.Builder(java.net.http.HttpClient.newBuilder().proxy(httpSelector), ::proxyAuthorization)
+
+    /** The `Proxy-Authorization` value for a request to [uri] through the tunnel, or null when it goes no proxy's way. */
+    internal fun proxyAuthorization(uri: URI): String? {
+        if (isLocalHost(uri.host)) return null
+        if (route !is Route.Tunnel) return null
+        val login = credentials ?: return null
+        val pair = "${login.userName}:${String(login.password)}".toByteArray(Charsets.UTF_8)
+        return "Basic " + java.util.Base64.getEncoder().encodeToString(pair)
+    }
 
     /**
      * The `http_proxy` value FFmpeg must use for the next open, or null for direct.

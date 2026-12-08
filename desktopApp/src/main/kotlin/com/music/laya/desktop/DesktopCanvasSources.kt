@@ -115,8 +115,15 @@ internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): 
         .header("User-Agent", CANVAS_UA)
     headers.forEach { (name, value) -> builder.header(name, value) }
     val response = canvasClient.send(builder.GET().build(), HttpResponse.BodyHandlers.ofString())
-    if (response.statusCode() in 200..299) response.body() else null
-}.getOrNull()
+    if (response.statusCode() in 200..299) {
+        response.body()
+    } else {
+        // Host and path only: the query can carry what was searched for, never anything secret, but
+        // it is noise. A provider that started refusing us should not look like one with no clip.
+        DesktopTrackLog.log("canvas: ${URI(url).host}${URI(url).path} answered ${response.statusCode()}")
+        null
+    }
+}.onFailure { DesktopTrackLog.log("canvas: ${runCatching { URI(url).host }.getOrNull()} failed: ${it.message}") }.getOrNull()
 
 private fun query(base: String, params: List<Pair<String, String>>): String =
     params.joinToString("&", prefix = "$base?") { (name, value) ->
