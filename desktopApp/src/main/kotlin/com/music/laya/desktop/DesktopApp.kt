@@ -356,6 +356,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -2027,7 +2029,7 @@ fun LayaDesktopApp() {
             )
         DesktopWindowsMedia.start(mediaController)
         // macOS: the media keys, Control Center and AirPods, through MediaPlayer (DesktopMacMedia).
-        DesktopMacMedia.start(mediaController)
+        DesktopMacMedia.start(mediaController) { playbackEngine.state.value.isPlaying }
         onDispose {
             DesktopWindowsMedia.stop()
             DesktopMacMedia.stop()
@@ -2514,8 +2516,19 @@ fun LayaDesktopApp() {
         DesktopWindowsMedia.publish(playback)
     }
     // macOS extrapolates the elapsed time itself; re-published every few seconds so a seek lands.
-    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, systemArt, playback.positionMs / 5_000) {
-        DesktopMacMedia.publish(playback)
+    // Straight from the engine rather than from `playback`: with the window closed to the tray nothing
+    // recomposes, and a Now Playing card left at what it said when the window went away turned the
+    // media keys against the song (F8 paused a song that was already paused).
+    LaunchedEffect(playbackEngine) {
+        combine(playbackEngine.state, DesktopSystemArt.changes) { state, art -> state to art }
+            .distinctUntilChanged { a, b ->
+                a.second == b.second &&
+                    a.first.song?.videoId == b.first.song?.videoId &&
+                    a.first.isPlaying == b.first.isPlaying &&
+                    a.first.durationMs == b.first.durationMs &&
+                    a.first.positionMs / 5_000 == b.first.positionMs / 5_000
+            }
+            .collect { (state, _) -> DesktopMacMedia.publish(state) }
     }
     LaunchedEffect(systemArt) { mprisController.refreshArt() }
     // Refetched on opening the page rather than cached for the session: the

@@ -51,11 +51,15 @@ internal object DesktopMacMedia {
     private val commandCallback = CommandCallback { command, value -> onCommand(command, value) }
     private val deviceCallback = DeviceCallback { DesktopAudioDevices.systemChanged() }
 
-    /** The play state, read by a toggle (the F8 key sends toggle, not play or pause). */
-    @Volatile private var playing = false
+    /**
+     * The player's own play state, read by a toggle (the F8 key sends toggle, not play or pause): asked at the
+     * press, not remembered from the last [publish], which can be behind it.
+     */
+    @Volatile private var isPlaying: () -> Boolean = { false }
 
-    fun start(controller: DesktopWindowsMedia.Controller) {
+    fun start(controller: DesktopWindowsMedia.Controller, isPlaying: () -> Boolean) {
         this.controller = controller
+        this.isPlaying = isPlaying
         val lib = native ?: return
         if (!started.compareAndSet(false, true)) return
         if (!lib.laya_np_start(commandCallback)) DesktopTrackLog.log("macOS media controls could not start")
@@ -79,7 +83,6 @@ internal object DesktopMacMedia {
     fun publish(state: DesktopPlaybackState) {
         val lib = native ?: return
         if (!started.get()) return
-        playing = state.isPlaying
         val song = state.song ?: return runCatching { lib.laya_np_clear() }.let { }
         val art = song.thumbnailUrl
         if (art != lastArtUrl) {
@@ -121,13 +124,13 @@ internal object DesktopMacMedia {
     }
 
     private fun onCommand(command: Int, value: Double) {
-        val target = controller ?: return
+        val target = controller ?: return DesktopTrackLog.log("media key $command with no player to take it")
         // Native calls arrive on AppKit's main thread; the player's actions are AWT/Compose work.
         java.awt.EventQueue.invokeLater {
             when (command) {
                 CMD_PLAY -> target.onPlay()
                 CMD_PAUSE -> target.onPause()
-                CMD_TOGGLE -> if (playing) target.onPause() else target.onPlay()
+                CMD_TOGGLE -> if (isPlaying()) target.onPause() else target.onPlay()
                 CMD_NEXT -> target.onNext()
                 CMD_PREVIOUS -> target.onPrevious()
                 CMD_STOP -> target.onStop()
