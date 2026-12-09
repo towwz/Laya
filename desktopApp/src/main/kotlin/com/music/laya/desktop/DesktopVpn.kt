@@ -8,9 +8,7 @@ import java.net.SocketAddress
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -43,7 +41,6 @@ internal fun vpnText(ko: String, en: String): String =
 internal object DesktopVpn {
     private const val KEY_ENABLED = "vpn_login_enabled"
     private const val KEY_PROFILE = "vpn_wireguard_profile"
-    private const val KEY_PROFILE_PROTECTED = "vpn_wireguard_profile_protected"
     private const val KEY_SCOPE = "vpn_scope"
 
     /** A port nothing listens on: with the VPN required but unavailable, requests fail instead of going direct. */
@@ -78,42 +75,23 @@ internal object DesktopVpn {
      * Windows user, as the Tidal/Qobuz sessions and the source list are; a profile stored in the clear by an
      * earlier build is sealed the first time it is read. Elsewhere it stays in the preferences as it was.
      */
-    private fun savedProfile(): String? {
-        val store = persistence
-        DesktopPreferenceChunks.read(store.preferences, KEY_PROFILE_PROTECTED)?.let { sealed ->
-            return runCatching { Base64.getDecoder().decode(sealed) }.getOrNull()
-                ?.let(DesktopWindowsCrypto::unprotect)
-                ?.toString(StandardCharsets.UTF_8)
-                ?.takeIf { it.isNotBlank() }
-        }
-        val plain = store.string(KEY_PROFILE).takeIf { it.isNotBlank() } ?: return null
-        if (DesktopPlatform.isWindows) runCatching { saveProfile(plain) }
-        return plain
-    }
+    private fun savedProfile(): String? = DesktopSealedPreference.read(persistence.preferences, KEY_PROFILE)
 
     fun hasProfile(): Boolean = savedProfile() != null
 
     fun saveProfile(text: String) {
-        val store = persistence
-        if (!DesktopPlatform.isWindows) {
-            store.saveString(KEY_PROFILE, text)
-            return
-        }
-        val sealed = DesktopWindowsCrypto.protect(text.toByteArray(StandardCharsets.UTF_8))
-            ?: throw IOException(
+        if (!DesktopSealedPreference.write(persistence.preferences, KEY_PROFILE, text)) {
+            throw IOException(
                 vpnText(
                     "Windows가 VPN 설정을 암호화하지 못했습니다.",
                     "Windows could not protect the VPN profile.",
                 ),
             )
-        DesktopPreferenceChunks.write(store.preferences, KEY_PROFILE_PROTECTED, Base64.getEncoder().encodeToString(sealed))
-        DesktopPreferenceChunks.remove(store.preferences, KEY_PROFILE)
+        }
     }
 
     fun clearProfile() {
-        val store = persistence
-        DesktopPreferenceChunks.remove(store.preferences, KEY_PROFILE_PROTECTED)
-        DesktopPreferenceChunks.remove(store.preferences, KEY_PROFILE)
+        DesktopSealedPreference.remove(persistence.preferences, KEY_PROFILE)
         enabled = false
     }
 
