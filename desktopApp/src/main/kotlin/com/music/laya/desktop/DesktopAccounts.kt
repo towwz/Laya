@@ -353,7 +353,7 @@ internal object DesktopAccounts {
 
     fun remove(accountId: String) {
         DesktopSecretStore.remove(attributesFor(accountId))
-        persistence.saveString(cookieFallbackKey(accountId), "")
+        DesktopSealedPreference.remove(persistence.preferences, cookieFallbackKey(accountId))
         val remaining = accounts().filterNot { it.accountId == accountId }
         write(remaining)
         val next = remaining.firstOrNull()
@@ -371,7 +371,7 @@ internal object DesktopAccounts {
     private fun attributesFor(accountId: String) =
         mapOf("application" to "laya", "account" to accountId)
 
-    /** The keyring first, and a preference only when there is no keyring. */
+    /** The keyring first (Linux), and otherwise a preference, sealed on Windows; see [DesktopSealedPreference]. */
     private fun writeCookie(accountId: String, cookie: String) {
         val stored = DesktopSecretStore.store(
             label = DesktopStrings["d_laya_youtube_music_session", "Laya — YouTube Music session"],
@@ -379,17 +379,15 @@ internal object DesktopAccounts {
             secret = cookie.toByteArray(Charsets.UTF_8),
         )
         if (stored) {
-            persistence.saveString(cookieFallbackKey(accountId), "")
-        } else {
-            DesktopTrackLog.log("no keyring available; keeping the session in preferences instead")
-            DesktopPreferenceChunks.write(persistence.preferences, cookieFallbackKey(accountId), cookie)
+            DesktopSealedPreference.remove(persistence.preferences, cookieFallbackKey(accountId))
+        } else if (!DesktopSealedPreference.write(persistence.preferences, cookieFallbackKey(accountId), cookie)) {
+            DesktopTrackLog.log("Windows could not protect the session, so it was not saved")
         }
     }
 
     fun cookieOf(accountId: String): String? =
         DesktopSecretStore.lookup(attributesFor(accountId))?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
-            ?: DesktopPreferenceChunks.read(persistence.preferences, cookieFallbackKey(accountId))
-                ?.takeIf { it.isNotBlank() }
+            ?: DesktopSealedPreference.read(persistence.preferences, cookieFallbackKey(accountId))
 
     private fun cookieFallbackKey(accountId: String) = "google_cookie_$accountId"
 
