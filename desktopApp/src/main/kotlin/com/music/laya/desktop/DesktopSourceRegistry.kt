@@ -156,6 +156,9 @@ internal object DesktopSourceRegistry {
         return emptyList()
     }
 
+    /** The best YouTube Music copy of [song] by title and artist, whatever source the row came from. */
+    suspend fun youTubeMatchFor(song: Song): Song? = youTubeMatches(song).firstOrNull()
+
     /**
      * The YouTube upload Automix measures [song] on: the row itself when it is one, else the best
      * YouTube Music match for an addon, module or JioSaavn row. Android's

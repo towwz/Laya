@@ -264,6 +264,10 @@
     <string name="lossless_verify_expired">인증 만료 · 다시 켜 주세요</string>
     <string name="lossless_verify_on_enable">켤 때 인증합니다</string>
     <string name="lossless_verify_browser_hint">브라우저에서 Cloudflare 확인을 마치세요. 나머지는 Laya가 알아서 끝냅니다.</string>
+    <string name="d_lossless_verify_window_hint">Laya가 Cloudflare 확인을 진행하고 있어요. 확인 창이 뜨면 거기서 마쳐 주세요.</string>
+    <string name="d_playlist_refused">YouTube Music이 이 변경을 거부했어요. 재생목록에 넣을 수 없는 영상도 있어요.</string>
+    <string name="d_playlist_http_failed">YouTube Music이 이 변경을 처리하지 못했어요(HTTP %1$s). 잠시 후 다시 시도해 주세요.</string>
+    <string name="d_playlist_not_on_youtube">%1$d곡은 YouTube Music에서 찾지 못해 추가하지 않았어요.</string>
     <string name="lossless_expiring_title">%1$s 세션이 곧 끝납니다</string>
     <string name="lastfm_api_key">API 키</string>
     <string name="lastfm_shared_secret">공유 비밀 키</string>

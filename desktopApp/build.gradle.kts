@@ -507,6 +507,49 @@ val prepareVosk by tasks.registering {
 }
 
 /**
+ * WebView2Loader.dll, which finds the Edge WebView2 runtime so Windows verifies Tidal and Qobuz in a
+ * window of Laya's own (DesktopWebView2.kt). Taken from Microsoft's WebView2 SDK package at a pinned
+ * version, checked against its hash; its BSD-style licence ships beside it.
+ */
+val webView2Version = "1.0.4370.26"
+val webView2Sha256 = "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4"
+val webView2Dir = layout.buildDirectory.dir("webview2")
+
+val prepareWebView2 by tasks.registering {
+    val outputDir = webView2Dir.get().asFile
+    inputs.property("version", webView2Version)
+    outputs.dir(outputDir)
+    onlyIf { targetOs == "windows" }
+    doLast {
+        fun sha256(file: File) = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        outputDir.mkdirs()
+        val pkg = File(outputDir, "microsoft.web.webview2.$webView2Version.nupkg")
+        if (!pkg.isFile || sha256(pkg) != webView2Sha256) {
+            val partial = File(pkg.path + ".partial")
+            URI(
+                "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webView2Version/" +
+                    "microsoft.web.webview2.$webView2Version.nupkg",
+            ).toURL().openStream().use { input -> partial.outputStream().use(input::copyTo) }
+            check(sha256(partial) == webView2Sha256) { "WebView2 SDK $webView2Version failed its checksum" }
+            pkg.delete()
+            check(partial.renameTo(pkg)) { "could not move the WebView2 SDK into place" }
+        }
+        val native = File(outputDir, "native").apply { mkdirs() }
+        ZipFile(pkg).use { zip ->
+            mapOf(
+                "runtimes/win-x64/native/WebView2Loader.dll" to "WebView2Loader.dll",
+                "LICENSE.txt" to "WebView2Loader.LICENSE.txt",
+            ).forEach { (entry, name) ->
+                zip.getInputStream(zip.getEntry(entry)).use { input ->
+                    File(native, name).outputStream().use(input::copyTo)
+                }
+            }
+        }
+    }
+}
+
+/**
  * Builds `laya-wg`, the WireGuard helper behind the sign-in VPN, from native/wireguard.
  *
  * Needs Go on the PATH. Without it the build still succeeds; the app just has no VPN component and says so
@@ -559,7 +602,7 @@ val buildWireGuardHelper by tasks.registering {
 }
 
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, buildWireGuardHelper, prepareVosk)
+    dependsOn(buildAnalysisNative, buildWindowNative, buildSpeechNative, buildWireGuardHelper, prepareVosk, prepareWebView2)
     from(wireguardHelperDir) {
         include("laya-wg", "laya-wg.exe")
         into("native")
@@ -572,6 +615,9 @@ tasks.named<ProcessResources>("processResources") {
     if (targetOs == "linux") {
         from(voskDir.map { it.dir("native") }) { into("native") }
         from(voskDir.map { it.dir("models") }) { into("models") }
+    }
+    if (targetOs == "windows") {
+        from(webView2Dir.map { it.dir("native") }) { into("native") }
     }
     from(analysisNativeDir) {
         include("*.so", "*.dll", "*.dylib")
@@ -719,7 +765,12 @@ compose.desktop {
         }.get()
         mainClass = composeMainClass
         jvmArgs("-Xmx512m")
+        // G1 costs ~49 MB of its own (NMT), but Serial was tried and is worse here: it shrinks the old
+        // generation only a little per full GC, so the heap sat at 256 MB committed for ~120 MB live.
         jvmArgs("-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=20000", "-XX:G1PeriodicGCSystemLoadThreshold=0")
+        // G1 keeps up to 70% of the heap free by default, so a session using ~90 MB held ~300 MB committed.
+        // 30% lets the periodic GC above hand the rest back to Windows (measured: 137 -> 105 MB right after start).
+        jvmArgs("-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30")
         jvmArgs("-Dlaya.version=$appVersion")
         if (desktopModuleIndexUrl.isNotBlank()) {
             jvmArgs("-Dlaya.module.index=$desktopModuleIndexUrl")

@@ -120,7 +120,7 @@ internal fun DesktopLosslessReverifyBanner(
             )
             Text(
                 error ?: if (running) {
-                    DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
+                    DesktopLossless.verifyHint()
                 } else {
                     DesktopStrings.format(
                         "d_lossless_reverify_banner", kind.label,
