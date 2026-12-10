@@ -45,6 +45,11 @@ actual class MdxSeparator actual constructor(
         OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            // The arena and the memory pattern keep a run's peak (the intermediate spectrograms) for
+            // the session's life and never hand it back: on desktop that held ~1.2 GB beside the
+            // song. Without them each run's buffers are freed when it ends.
+            setCPUArenaAllocator(false)
+            setMemoryPatternOptimization(false)
         },
     )
     private val inputName = session.inputNames.first()

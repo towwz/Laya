@@ -29,14 +29,17 @@ import java.net.URI
 internal object DesktopArtworkCache {
 
     /**
-     * A sixth of the heap, within reason.
+     * A twelfth of the heap, within reason: 42 MB at the shipped `-Xmx512m`.
+     *
+     * The bitmaps live in Skia's native memory, not the heap, so this is spent on top of the heap
+     * rather than inside it; a sixth (85 MB) let thumbnails grow the process well past the heap.
      *
      * Derived rather than fixed so the budget still makes sense against whatever `-Xmx` the
      * launcher was given, and clamped at both ends so a small heap still caches something and a
      * large one does not decide it may hold half a gigabyte of thumbnails.
      */
     internal val budgetBytes: Long =
-        (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L * 1024 * 1024, 128L * 1024 * 1024)
+        (Runtime.getRuntime().maxMemory() / 12).coerceIn(32L * 1024 * 1024, 64L * 1024 * 1024)
 
     /** Four bytes a pixel, which is what every format here decodes to. */
     private val images = DesktopByteBudgetLru<ImageBitmap>(budgetBytes) {
