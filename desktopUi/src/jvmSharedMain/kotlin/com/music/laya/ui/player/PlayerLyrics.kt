@@ -808,10 +808,17 @@ private fun rememberLyricClock(
                     discontinuity = playhead.discontinuity,
                 )
             }
+            // Every frame asked for redraws the whole window, so on a 165 Hz screen the sweep
+            // kept the renderer busy 165 times a second. Waiting this long before asking again
+            // lands the next frame on the vsync after it: ~60 fps at 60-120 Hz, ~55-72 at 144-165.
+            delay(LYRIC_FRAME_GAP_MS)
         }
     }
     return clock
 }
+
+/** The least time between the lyric clock's frames; see [rememberLyricClock]. */
+private const val LYRIC_FRAME_GAP_MS = 13L
 
 /** A frame time this close to [System.nanoTime] is on the same clock. */
 private const val SAME_CLOCK_NANOS = 250_000_000L
@@ -2068,14 +2075,8 @@ internal fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     val panelPlaying = isPlaying && active
-    // Lyrics on screen: karaoke's mic is a tap away, so its neural vocal gets
-    // ready now — see [Karaoke.warm].
-    if (active) {
-        DisposableEffect(Unit) {
-            val release = Karaoke.lyricsShown()
-            onDispose { release() }
-        }
-    }
+    // No karaoke warm-up ([Karaoke.lyricsShown]) here: separating every song whose lyrics were on
+    // screen took ~1.2 GB and two cores for listeners who never sang. Sing along starts it.
     val clock = rememberLyricClock(trackKey, playhead, panelPlaying)
     val subReveal = rememberSubLyricsReveal(subLines, trackKey)
 
