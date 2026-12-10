@@ -397,6 +397,10 @@
     <string name="d_lossless_reverify_verify">다시 인증</string>
     <string name="d_lossless_reverify_later">나중에</string>
     <string name="d_lossless_reverify_banner">%1$s 다시 인증 전까지 다른 소스로 재생해요</string>
+    <string name="d_lossless_verify_window_hint">Laya가 Cloudflare 확인을 진행하고 있어요. 확인 창이 뜨면 거기서 마쳐 주세요.</string>
+    <string name="d_playlist_refused">YouTube Music이 이 변경을 거부했어요. 재생목록에 넣을 수 없는 영상도 있어요.</string>
+    <string name="d_playlist_http_failed">YouTube Music이 이 변경을 처리하지 못했어요(HTTP %1$s). 잠시 후 다시 시도해 주세요.</string>
+    <string name="d_playlist_not_on_youtube">%1$d곡은 YouTube Music에서 찾지 못해 추가하지 않았어요.</string>
     <string name="d_render_mode">렌더링</string>
     <string name="d_render_mode_subtitle">창이나 미니 플레이어가 검거나 비어 보이면 OpenGL이나 소프트웨어로 바꿔 보세요</string>
     <string name="d_render_auto">자동</string>

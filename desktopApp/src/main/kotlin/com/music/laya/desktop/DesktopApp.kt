@@ -1793,7 +1793,7 @@ fun LayaDesktopApp() {
                 }
                 .onFailure {
                     playlistBusy = false
-                    playlistError = it.message ?: "Could not create the playlist"
+                    playlistError = DesktopAccountPlaylists.failureMessage(it, "Could not create the playlist")
                 }
         }
     }
@@ -1857,18 +1857,42 @@ fun LayaDesktopApp() {
         playlistBusy = true
         playlistError = null
         scope.launch {
-            val ids = added.map(Song::videoId).distinct()
+            // Rows from other sources carry Laya's own ids; YouTube Music takes only its own.
+            val resolved = added.map { it to DesktopAccountPlaylists.videoIdFor(it) }
+            val unmatched = resolved.filter { it.second == null }.map { it.first }
+            val videoIds = resolved.mapNotNull { it.second }.distinct()
+            if (unmatched.isNotEmpty()) {
+                DesktopTrackLog.log("playlist: no YouTube Music match for ${unmatched.joinToString { it.videoId }}")
+            }
+            val notFound = DesktopStrings.format(
+                "d_playlist_not_on_youtube", unmatched.size,
+                fallback = "%1\$d track(s) couldn't be found on YouTube Music and weren't added.",
+            )
+            if (videoIds.isEmpty()) {
+                playlistBusy = false
+                playlistError = notFound
+                return@launch
+            }
             // YouTube-mode rows go in through youtube.com, which also works where YouTube Music's API is closed.
             (if (added.any(DesktopStreamClient::usesRegularYouTube)) {
-                runCatching { DesktopRegularYouTube.addToPlaylist(playlist.playlistId, ids) }
+                runCatching { DesktopRegularYouTube.addToPlaylist(playlist.playlistId, videoIds) }
             } else {
-                DesktopSearchClient.addToPlaylist(playlist.playlistId, ids).map { }
+                DesktopSearchClient.addToPlaylist(playlist.playlistId, videoIds).map { }
             })
-                .onSuccess { closePlaylistDialogs() }
+                .onSuccess {
+                    if (unmatched.isEmpty()) {
+                        closePlaylistDialogs()
+                    } else {
+                        // The rest went in: leave only what didn't, so another try can't add them twice.
+                        if (queuePlaylistSongs != null) queuePlaylistSongs = unmatched
+                        playlistBusy = false
+                        playlistError = notFound
+                    }
+                }
                 .onFailure {
-                    DesktopTrackLog.log("playlist: could not add ${added.size} track(s): ${it.message}")
+                    DesktopTrackLog.log("playlist: could not add ${videoIds.size} track(s): ${it.message}")
                     playlistBusy = false
-                    playlistError = it.message ?: "Could not add to ${playlist.title}"
+                    playlistError = DesktopAccountPlaylists.failureMessage(it, "Could not add to ${playlist.title}")
                 }
         }
     }
@@ -3623,7 +3647,7 @@ fun LayaDesktopApp() {
                 }
                 .onFailure {
                     playlistBusy = false
-                    playlistError = it.message ?: "Could not rename the playlist"
+                    playlistError = DesktopAccountPlaylists.failureMessage(it, "Could not rename the playlist")
                 }
         }
     }
@@ -3646,7 +3670,7 @@ fun LayaDesktopApp() {
                 .onFailure {
                     DesktopTrackLog.log("playlist: could not delete '${collection.title}': ${it.message}")
                     playlistBusy = false
-                    playlistError = it.message ?: "Could not delete the playlist"
+                    playlistError = DesktopAccountPlaylists.failureMessage(it, "Could not delete the playlist")
                 }
         }
     }
@@ -3700,7 +3724,7 @@ fun LayaDesktopApp() {
                 libraryStale = true
             }.onFailure {
                 playlistBusy = false
-                playlistError = it.message ?: "Could not reorder the playlist"
+                playlistError = DesktopAccountPlaylists.failureMessage(it, "Could not reorder the playlist")
             }
         }
     }
@@ -7454,11 +7478,7 @@ private fun DesktopSettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (DesktopWebCheck.supported) {
-                            DesktopStrings["lossless_verify_window_hint", "Complete the Cloudflare check in the window Laya opened. Laya finishes by itself."]
-                        } else {
-                            DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
-                        },
+                        DesktopLossless.verifyHint(),
                         color = DesktopSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )

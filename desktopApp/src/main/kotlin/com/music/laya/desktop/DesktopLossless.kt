@@ -3,6 +3,7 @@ package com.music.laya.desktop
 import com.music.laya.data.model.Song
 import com.music.laya.data.sources.lossless.LosslessProvider
 import com.music.laya.data.sources.lossless.LosslessStore
+import com.music.laya.data.sources.lossless.ZarzException
 import com.music.laya.data.sources.lossless.ZarzSession
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
@@ -145,6 +146,48 @@ internal object DesktopLossless {
         }
     }
 
+    /** What the verify dialog tells the listener to do: finish the check in Laya's window, or in their browser. */
+    fun verifyHint(): String =
+        if (DesktopWebCheck.supported) {
+            DesktopStrings["lossless_verify_window_hint", "Complete the Cloudflare check in the window Laya opened. Laya finishes by itself."]
+        } else if (DesktopWebView2.available) {
+            DesktopStrings["d_lossless_verify_window_hint", "Laya is running the Cloudflare check. If a window opens, finish it there."]
+        } else {
+            DesktopStrings["lossless_verify_browser_hint", "Complete the Cloudflare check in your browser. Laya finishes by itself."]
+        }
+
+    /**
+     * Runs the captcha: on Windows in a WebView2 window of Laya's own ([DesktopWebView2]), which catches the
+     * `mornye://` callback as Android's WebView does; on macOS 14+ in Laya's own WebKit window, on the app's own
+     * route (the iOS fork's way); elsewhere, or when WebView2 won't start, in the browser.
+     */
+    suspend fun verify(kind: DesktopSourceKind) {
+        val provider = provider(kind)
+        if (DesktopWebCheck.supported) return verifyInApp(provider)
+        if (DesktopWebView2.available) {
+            try {
+                verifyInWindow(provider)
+                return
+            } catch (e: DesktopWebView2.Unavailable) {
+                DesktopTrackLog.log("${provider.label}: in-app verification unavailable (${e.message}); using the browser")
+            }
+        }
+        verifyInBrowser(provider)
+    }
+
+    private suspend fun verifyInWindow(provider: LosslessProvider) {
+        val challenge = provider.session.verificationUrl()
+        if (challenge.isEmpty()) return
+        DesktopTrackLog.log("${provider.label}: verification opened in a WebView2 window")
+        val title = DesktopStrings.format("lossless_verify_title", provider.label, fallback = "Verify ${provider.label}") + " · Laya"
+        val callback = withTimeout(VERIFY_TIMEOUT_MS) {
+            DesktopWebView2.awaitCallback(challenge, ZarzSession.CALLBACK, title)
+        }
+        val grant = ZarzSession.grantFrom(callback) ?: throw ZarzException("Verification returned no grant")
+        provider.session.completeGrant(grant)
+        DesktopTrackLog.log("${provider.label}: verified")
+    }
+
     /**
      * Runs the captcha in the listener's own browser — Cloudflare's check never passes in JavaFX's
      * WebKit, nor in a browser Laya drives over DevTools. The zarz page only redirects to app
@@ -152,11 +195,8 @@ internal object DesktopLossless {
      * Laya serves a one-shot page on loopback that opens the captcha as a popup, receives that
      * message and hands the grant back here. Throws on timeout.
      */
-    suspend fun verify(kind: DesktopSourceKind) {
-        val provider = provider(kind)
-        // macOS 14+: in Laya's own WebKit window, on the app's own route (the iOS fork's way). The
-        // listener's browser is outside the app VPN, so with the VPN on it is never used.
-        if (DesktopWebCheck.supported) return verifyInApp(provider)
+    private suspend fun verifyInBrowser(provider: LosslessProvider) {
+        // The listener's browser is outside the app VPN, so with the VPN on it is never used.
         check(!DesktopNetwork.vpnActive) {
             DesktopStrings[
                 "lossless_verify_needs_macos14",
