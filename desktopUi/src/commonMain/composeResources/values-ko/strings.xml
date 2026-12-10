@@ -298,4 +298,20 @@
     </plurals>
     <string name="lyrics_share_video_silent">곡 오디오를 가져오지 못해 소리 없는 동영상이에요.</string>
     <string name="top_result">상위 결과</string>
+    <string name="done">완료</string>
+    <string name="home_customize">홈 맞춤 설정</string>
+    <string name="home_customize_button">맞춤 설정</string>
+    <string name="home_customize_body">홈에 표시할 섹션을 선택하고 원하는 순서로 드래그하세요.</string>
+    <string name="home_customize_reset">기본값으로 초기화</string>
+    <string name="home_your_playlists">내 재생목록</string>
+    <string name="home_spotify_charts">Spotify 차트</string>
+    <string name="home_spotify_for_you">Spotify 추천</string>
+    <string name="home_spotify_sign_in">추가하려면 Spotify에 로그인하세요</string>
+    <string name="home_customize_shown">표시됨</string>
+    <string name="home_customize_hidden">숨겨짐</string>
+    <string name="home_customize_shown_empty">표시된 섹션이 없습니다. 아래 목록에서 추가하세요.</string>
+    <string name="home_customize_hidden_empty">모든 섹션이 표시됩니다.</string>
+    <string name="home_source_youtube">YouTube Music</string>
+    <string name="home_source_library">내 라이브러리</string>
+    <string name="home_source_spotify">Spotify</string>
 </resources>

@@ -824,4 +824,108 @@
     <string name="color_background_subtitle">모든 화면 뒤에 재생 중인 곡의 부드러운 색을 깝니다</string>
     <string name="splash_screen">시작 화면</string>
     <string name="splash_screen_subtitle">앱을 시작할 때 움직이는 로고를 보여 줍니다</string>
+  <plurals name="song_count_plural">
+    <item quantity="one">%1$d곡</item>
+    <item quantity="other">%1$d곡</item>
+  </plurals>
+  <plurals name="track_count_plural">
+        <item quantity="one">%1$d곡</item>
+        <item quantity="other">%1$d곡</item>
+    </plurals>
+  <plurals name="artist_count">
+    <item quantity="one">아티스트 %1$d명</item>
+    <item quantity="other">아티스트 %1$d명</item>
+  </plurals>
+  <plurals name="album_count">
+    <item quantity="one">앨범 %1$d개</item>
+    <item quantity="other">앨범 %1$d개</item>
+  </plurals>
+  <plurals name="downloading_song_count">
+    <item quantity="one">%1$d곡 다운로드 중</item>
+    <item quantity="other">%1$d곡 다운로드 중</item>
+  </plurals>
+  <plurals name="downloads_failed_count">
+    <item quantity="one">다운로드 · %1$d개 실패</item>
+    <item quantity="other">다운로드 · %1$d개 실패</item>
+  </plurals>
+  <plurals name="download_waiting_count">
+    <item quantity="one">%1$d개 대기 중</item>
+    <item quantity="other">%1$d개 대기 중</item>
+  </plurals>
+  <plurals name="download_done_count">
+    <item quantity="one">%1$d개 완료</item>
+    <item quantity="other">%1$d개 완료</item>
+  </plurals>
+  <plurals name="download_failed_count">
+    <item quantity="one">%1$d개 실패</item>
+    <item quantity="other">%1$d개 실패</item>
+  </plurals>
+  <plurals name="all_songs_downloaded">
+    <item quantity="one">%1$d곡 모두 다운로드 완료</item>
+    <item quantity="other">%1$d곡 모두 다운로드 완료</item>
+  </plurals>
+  <plurals name="hour_count">
+    <item quantity="one">%1$d시간</item>
+    <item quantity="other">%1$d시간</item>
+  </plurals>
+  <plurals name="songs_will_play_next">
+    <item quantity="one">%1$d곡이 다음에 재생됩니다</item>
+    <item quantity="other">%1$d곡이 다음에 재생됩니다</item>
+  </plurals>
+  <plurals name="songs_added_to_queue">
+    <item quantity="one">%1$d곡을 대기열에 추가했습니다</item>
+    <item quantity="other">%1$d곡을 대기열에 추가했습니다</item>
+  </plurals>
+  <plurals name="log_copied_line_count">
+    <item quantity="one">로그 복사함 · %1$d줄</item>
+    <item quantity="other">로그 복사함 · %1$d줄</item>
+  </plurals>
+  <plurals name="minute_count">
+    <item quantity="one">%1$d분</item>
+    <item quantity="other">%1$d분</item>
+  </plurals>
+  <plurals name="replay_artist_count">
+        <item quantity="one">아티스트 %1$s명</item>
+        <item quantity="other">아티스트 %1$s명</item>
+    </plurals>
+  <plurals name="replay_play_count">
+        <item quantity="one">%1$s회 재생</item>
+        <item quantity="other">%1$s회 재생</item>
+    </plurals>
+  <plurals name="replay_song_count">
+        <item quantity="one">%1$s곡</item>
+        <item quantity="other">%1$s곡</item>
+    </plurals>
+  <plurals name="listening_month_count">
+    <item quantity="one">%1$d개월 동안 감상</item>
+    <item quantity="other">%1$d개월 동안 감상</item>
+  </plurals>
+  <string-array name="lyrics_intro_lines">
+        <item>비트가 시작돼요</item>
+        <item>노래가 시작돼요</item>
+        <item>준비 중</item>
+        <item>분위기를 잡는 중</item>
+        <item>베이스부터, 가사는 조금 뒤에</item>
+        <item>잠시 기다려 주세요</item>
+        <item>점점 고조되는 중</item>
+        <item>지금은 리듬을 즐겨요</item>
+        <item>후렴이 다가와요</item>
+        <item>잠시 여유를 즐겨요</item>
+        <item>보컬이 곧 시작돼요</item>
+        <item>첫 음이 울려요</item>
+    </string-array>
+  <string-array name="lyrics_loading_lines">
+        <item>가사를 불러오는 중</item>
+        <item>가사를 찾는 중</item>
+        <item>노랫말을 가져오는 중</item>
+        <item>가사 로딩 중</item>
+        <item>가사를 확인하는 중</item>
+        <item>노래책을 검색하는 중</item>
+        <item>가사를 정리하는 중</item>
+        <item>가사가 곧 도착해요</item>
+        <item>저장된 가사를 확인하는 중</item>
+        <item>맞는 가사를 찾는 중</item>
+        <item>가사를 준비하는 중</item>
+        <item>거의 찾았어요</item>
+    </string-array>
 </resources>

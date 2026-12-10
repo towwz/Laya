@@ -904,3 +904,6 @@ tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
         doFirst { logger.lifecycle("run: dev data in ${devHome.absolutePath} (-Playa.realData=true for the installed app's)") }
     }
 }
+
+// UI compiled from :sharedUi's source (the cover cropper, Add songs): the desktop draws its own pages and shares no UI module.
+kotlin.sourceSets.named("main") { kotlin.srcDir("../sharedUi/src/crossUi/kotlin") }

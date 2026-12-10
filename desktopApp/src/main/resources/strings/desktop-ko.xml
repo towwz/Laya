@@ -423,4 +423,26 @@
     <string name="d_render_mode_subtitle_mac">창이나 미니 플레이어가 검거나 비어 보이면 소프트웨어로 바꿔 보세요</string>
     <string name="lossless_verified_until">인증됨 · %1$s까지</string>
     <string name="lossless_verify_expired_notice">%1$s 인증이 만료됐어요. 무손실 재생을 계속하려면 소스에서 다시 켜 주세요.</string>
+    <string name="d_lossless_reverify_body">Laya가 꺼져 있는 동안 세션이 끝났거나 연장하지 못해 %1$s을(를) 껐습니다. 다시 인증하면 자동으로 다시 켜집니다.</string>
+    <string name="d_lossless_verify_window_hint">Laya가 Cloudflare 확인을 진행하고 있어요. 확인 창이 뜨면 거기서 마쳐 주세요.</string>
+    <string name="d_playlist_refused">YouTube Music이 이 변경을 거부했어요. 재생목록에 넣을 수 없는 영상도 있어요.</string>
+    <string name="d_playlist_http_failed">YouTube Music이 이 변경을 처리하지 못했어요(HTTP %1$s). 잠시 후 다시 시도해 주세요.</string>
+    <string name="d_playlist_not_on_youtube">%1$d곡은 YouTube Music에서 찾지 못해 추가하지 않았어요.</string>
+    <string name="add_photo">사진 추가</string>
+    <string name="add_songs">노래 추가</string>
+    <string name="cover_photo">커버 사진</string>
+    <string name="crop_photo">사진 자르기</string>
+    <string name="save_to">저장 위치</string>
+    <string name="saved_to_spotify_account">Spotify 계정에 저장됨</string>
+    <string name="search_for_songs">노래 검색</string>
+    <string name="sort_date_added_toggle">추가한 날짜</string>
+    <string name="spotify">Spotify</string>
+    <string name="spotify_cover_failed">플레이리스트는 만들었지만 Spotify에서 사진을 받지 않았습니다</string>
+    <string name="spotify_like_failed">Spotify 좋아요 표시한 곡을 업데이트하지 못했습니다</string>
+    <string name="spotify_like_no_match">YouTube Music에만 좋아요 표시됨: Spotify에서 일치하는 곡 없음</string>
+    <string name="spotify_like_sync">Spotify와 좋아요 동기화</string>
+    <string name="spotify_like_sync_summary">♡ 표시가 Spotify 좋아요 표시한 곡에도 저장·삭제됩니다</string>
+    <string name="spotify_no_match">%1$d곡은 Spotify에서 일치하는 곡을 찾지 못했습니다</string>
+    <string name="spotify_playlist_failed">Spotify 플레이리스트를 만들지 못했습니다</string>
+    <string name="youtube_music">YouTube Music</string>
 </resources>
