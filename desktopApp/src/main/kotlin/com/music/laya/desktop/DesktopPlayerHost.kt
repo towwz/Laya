@@ -245,7 +245,8 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val meteredConnection = MutableStateFlow<Boolean?>(false)
     override val preferUsbDac = MutableStateFlow(false)
     override val prioritizeSpotifyCanvas = MutableStateFlow(false)
-    override val reduceAnimation = MutableStateFlow(false)
+    // Settings > Appearance > Reduce animation.
+    override val reduceAnimation get() = DesktopAppearanceSettings.reduceAnimation
     override val reduceDynamicBlur = MutableStateFlow(false)
     override val reverbEnabled get() = DesktopReverbSettings.enabled
     override val showNerdStats = MutableStateFlow(false)

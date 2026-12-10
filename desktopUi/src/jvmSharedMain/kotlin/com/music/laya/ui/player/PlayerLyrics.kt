@@ -643,10 +643,21 @@ internal fun CurrentLyricStrip(
     val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
     var stripRtl by remember { mutableStateOf(false) }
     var activeText by remember { mutableStateOf("") }
+    // One clock for the strip, shared with the line it draws: two would each ask for frames, at
+    // times that never line up, and every one of those frames redraws the whole window.
+    var clock: MutableLongState? = null
     if (isSynced) {
-        val clock = rememberLyricClock(trackKey, playhead, isPlaying)
+        val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val sweeps = remember(lines) { lines.any { it.isWordSynced } }
+        val stripClock = rememberLyricClock(
+            trackKey,
+            playhead,
+            isPlaying,
+            if (sweeps && !reduceAnimation) STRIP_SWEEP_FRAME_GAP_MS else STRIP_LINE_FRAME_GAP_MS,
+        )
+        clock = stripClock
         val index by remember(lines) {
-            derivedStateOf { lines.indexOfLast { it.timeMs <= clock.longValue } }
+            derivedStateOf { lines.indexOfLast { it.timeMs <= stripClock.longValue } }
         }
         val current = lines.getOrNull(index)
         val instrumental = current == null || current.isGap
@@ -678,8 +689,7 @@ internal fun CurrentLyricStrip(
                 CurrentLyricLine(
                     lines = lines,
                     trackKey = trackKey,
-                    playhead = playhead,
-                    isPlaying = isPlaying,
+                    clock = clock,
                     durationMs = durationMs,
                     onClick = onClick,
                     modifier = Modifier
@@ -758,6 +768,8 @@ private fun rememberLyricClock(
     trackKey: Any,
     playhead: LyricPlayhead,
     isPlaying: Boolean,
+    /** The least time between frames; see [LYRIC_FRAME_GAP_MS] and the strip's gaps below it. */
+    frameGapMs: Long = LYRIC_FRAME_GAP_MS,
 ): MutableLongState {
     val clock = remember(trackKey) {
         mutableLongStateOf(Snapshot.withoutReadObservation { playhead.positionMs })
@@ -789,7 +801,7 @@ private fun rememberLyricClock(
     // reading instead, every reading restarted it, and each restart spent a
     // frame waiting for its first frame time — a hitch twice a second.
     val foreground = rememberIsForeground()
-    LaunchedEffect(engine, playhead, isPlaying, foreground) {
+    LaunchedEffect(engine, playhead, isPlaying, foreground, frameGapMs) {
         if (!isPlaying || !foreground) return@LaunchedEffect
         engine.restart()
         while (true) {
@@ -811,7 +823,7 @@ private fun rememberLyricClock(
             // Every frame asked for redraws the whole window, so on a 165 Hz screen the sweep
             // kept the renderer busy 165 times a second. Waiting this long before asking again
             // lands the next frame on the vsync after it: ~60 fps at 60-120 Hz, ~55-72 at 144-165.
-            delay(LYRIC_FRAME_GAP_MS)
+            delay(frameGapMs)
         }
     }
     return clock
@@ -819,6 +831,17 @@ private fun rememberLyricClock(
 
 /** The least time between the lyric clock's frames; see [rememberLyricClock]. */
 private const val LYRIC_FRAME_GAP_MS = 13L
+
+/**
+ * The player's one-line lyric strip, under the title, sweeping a word-synced line. Every frame
+ * the clock asks for redraws the whole window, blurred backdrop and all, so at ~60 fps a song
+ * playing with the player open kept ~70% of a core busy (paused: ~4%). A sweep across one short
+ * line reads the same at ~30.
+ */
+private const val STRIP_SWEEP_FRAME_GAP_MS = 33L
+
+/** The strip when only the line has to change on time, not a sweep within it. */
+private const val STRIP_LINE_FRAME_GAP_MS = 100L
 
 /** A frame time this close to [System.nanoTime] is on the same clock. */
 private const val SAME_CLOCK_NANOS = 250_000_000L
@@ -3051,8 +3074,8 @@ private fun String.stripParens(): String = replace("(", "").replace(")", "").tri
 private fun CurrentLyricLine(
     lines: List<LyricLine>,
     trackKey: Any,
-    playhead: LyricPlayhead,
-    isPlaying: Boolean,
+    /** Null only for lyrics without timing, which never read it. */
+    clock: MutableLongState?,
     durationMs: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -3092,7 +3115,9 @@ private fun CurrentLyricLine(
         return
     }
 
-    val clock = rememberLyricClock(trackKey, playhead, isPlaying)
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    // The strip's own clock: a second one here would ask for frames out of step with it.
+    val clock = requireNotNull(clock) { "a synced line is drawn on the strip's clock" }
 
     val index by remember(lines) {
         derivedStateOf { lines.indexOfLast { it.timeMs <= clock.longValue } }
@@ -3121,8 +3146,6 @@ private fun CurrentLyricLine(
         instrumental -> stringResource(Res.string.instrumental)
         else -> current.text
     }
-
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     // Content-based RTL: drive the row's layout direction from the active lyric's
     // own text direction so alignment and sweep geometry match what Compose would
