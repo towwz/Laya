@@ -330,4 +330,22 @@
     <string name="d_sort_newest">최신순</string>
     <string name="d_sort_oldest">오래된순</string>
     <string name="d_sort_title">제목순</string>
+    <!-- 1.9.8: playlist cover, Add songs, Spotify account -->
+    <string name="add_photo">사진 추가</string>
+    <string name="add_songs">노래 추가</string>
+    <string name="cover_photo">커버 사진</string>
+    <string name="crop_photo">사진 자르기</string>
+    <string name="save_to">저장 위치</string>
+    <string name="saved_to_spotify_account">Spotify 계정에 저장됨</string>
+    <string name="search_for_songs">노래 검색</string>
+    <string name="sort_date_added_toggle">추가한 날짜</string>
+    <string name="spotify">Spotify</string>
+    <string name="spotify_cover_failed">플레이리스트는 만들었지만 Spotify에서 사진을 받지 않았습니다</string>
+    <string name="spotify_like_failed">Spotify 좋아요 표시한 곡을 업데이트하지 못했습니다</string>
+    <string name="spotify_like_no_match">YouTube Music에만 좋아요 표시됨: Spotify에서 일치하는 곡 없음</string>
+    <string name="spotify_like_sync">Spotify와 좋아요 동기화</string>
+    <string name="spotify_like_sync_summary">♡ 표시가 Spotify 좋아요 표시한 곡에도 저장·삭제됩니다</string>
+    <string name="spotify_no_match">%1$d곡은 Spotify에서 일치하는 곡을 찾지 못했습니다</string>
+    <string name="spotify_playlist_failed">Spotify 플레이리스트를 만들지 못했습니다</string>
+    <string name="youtube_music">YouTube Music</string>
 </resources>
