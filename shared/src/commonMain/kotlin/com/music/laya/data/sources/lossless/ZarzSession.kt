@@ -49,7 +49,8 @@ object LosslessStore {
 /** The broker wants its one-time browser check (a captcha) before it will answer. */
 class VerificationRequired(val url: String = "") : Exception("Verification required")
 
-class ZarzException(message: String) : Exception(message)
+/** [retryAfterMs] is set when the broker answered 429 "Server busy, retry shortly". */
+class ZarzException(message: String, val retryAfterMs: Long? = null) : Exception(message)
 
 /**
  * A signed session with the `api.zarz.moe` broker the SpotiFLAC / Mornye Tidal and Qobuz
@@ -292,6 +293,11 @@ class ZarzSession(
                 }
                 else -> throw ZarzException(
                     "HTTP ${response.code} for $path" + (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()),
+                    retryAfterMs = if (response.code == 429) {
+                        response.header("Retry-After")?.trim()?.toLongOrNull()?.times(1_000L) ?: BUSY_RETRY_MS
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -362,6 +368,8 @@ class ZarzSession(
         private const val WINDOW_SECONDS = 300L
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val PROVIDER_RETRY_MS = 1_500L
+        /** The wait before asking again after a 429 that names none. */
+        const val BUSY_RETRY_MS = 1_500L
         /** What the broker answers a renewal of a session it no longer holds: invalid, forbidden, or verify first. */
         private val REVOKED = setOf(401, 403, 428)
         private const val TAG = "Laya"

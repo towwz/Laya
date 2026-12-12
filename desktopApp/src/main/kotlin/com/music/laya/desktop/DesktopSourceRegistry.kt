@@ -3,6 +3,7 @@ package com.music.laya.desktop
 import com.music.laya.data.model.SearchFilter
 import com.music.laya.data.model.SearchResult
 import com.music.laya.data.model.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -415,10 +416,19 @@ internal object DesktopSourceRegistry {
                 .getOrNull()
         }
 
-        val quick: DesktopStream? = select {
-            lookup.onAwait { it }
-            // A YouTube leg that finished without a URL has not won anything.
-            fallback.onAwait { stream -> if (stream != null) null else lookup.await() }
+        // Both legs run in the registry's scope, so a skip that cancels this call would leave them
+        // searching for a track nobody wants — and every skipped track's Tidal/Qobuz calls then
+        // crowded the broker into HTTP 429 for the one that was wanted.
+        val quick: DesktopStream? = try {
+            select {
+                lookup.onAwait { it }
+                // A YouTube leg that finished without a URL has not won anything.
+                fallback.onAwait { stream -> if (stream != null) null else lookup.await() }
+            }
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            fallback.cancel()
+            throw e
         }
 
         if (quick != null) {
@@ -431,9 +441,12 @@ internal object DesktopSourceRegistry {
             return@runCatching DesktopLiveResolution(quick, betterThan(quick, higher, song, quality))
         }
 
-        val youtubeStream = fallback.await()
-            ?: lookup.await()
-            ?: error("No enabled music source could play this track")
+        val youtubeStream = try {
+            fallback.await() ?: lookup.await()
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            throw e
+        } ?: error("No enabled music source could play this track")
         // Still running means it lost the race rather than ran out of answers.
         val pending = lookup.takeIf { it.isActive }
         if (pending != null) {
@@ -506,6 +519,22 @@ internal object DesktopSourceRegistry {
                 running.forEach { it.cancel() }
             }
         }
+        // As in [resolveLive]: the lookup lives in the registry's scope, so a skip has to end it here.
+        return try {
+            finishDirect(song, quality, youtube, running, lookup)
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            throw e
+        }
+    }
+
+    private suspend fun finishDirect(
+        song: Song,
+        quality: String?,
+        youtube: SourceAdapter,
+        running: List<Deferred<DesktopStream?>>,
+        lookup: Deferred<DesktopStream?>,
+    ): DesktopLiveResolution {
         val found = withTimeoutOrNull(DIRECT_LOOKUP_TIMEOUT_MS) { lookup.await() }
         if (found != null) {
             DesktopTrackLog.log("direct: '${song.title}' from ${sourceNameFor(found)} at ${found.format.summary.ifBlank { "an unstated format" }}")

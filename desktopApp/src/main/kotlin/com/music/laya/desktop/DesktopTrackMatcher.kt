@@ -17,9 +17,18 @@ internal object DesktopTrackMatcher {
 
     fun best(candidates: List<Song>, target: Song): Song? = ranked(candidates, target).firstOrNull()
 
-    /** Every candidate that is the same recording, most confident first. */
-    fun ranked(candidates: List<Song>, target: Song): List<Song> = candidates
-        .mapNotNull { candidate -> score(candidate, target)?.let { candidate to it } }
+    /**
+     * Every candidate that is the same recording, most confident first.
+     *
+     * [creditsByRuntime] lets a runtime agreeing to the second vouch for credits that name nobody in
+     * common — for Tidal and Qobuz only, see [score]. Elsewhere (JioSaavn, addons) the same title
+     * under another artist at the same length is a real cover often enough that it stays refused.
+     */
+    fun ranked(candidates: List<Song>, target: Song, creditsByRuntime: Boolean = false): List<Song> = candidates
+        .mapNotNull { candidate -> score(candidate, target, creditsByRuntime)?.let { candidate to it } }
+        // A row let in on runtime alone is a last resort: with any properly credited row in hand,
+        // it is not opened at all.
+        .let { scored -> scored.filter { it.second >= 100 }.ifEmpty { scored } }
         .sortedByDescending { it.second }
         .map { it.first }
 
@@ -46,7 +55,7 @@ internal object DesktopTrackMatcher {
     internal fun primaryArtist(artist: String): String =
         artist.lowercase(Locale.ROOT).split(ARTIST_SEPARATOR).firstOrNull()?.trim().orEmpty()
 
-    private fun score(candidate: Song, target: Song): Int? {
+    private fun score(candidate: Song, target: Song, creditsByRuntime: Boolean): Int? {
         val wanted = parseTitle(target.title, target.artist)
         val got = parseTitle(candidate.title, candidate.artist)
         if (wanted.core.isEmpty() || got.core.isEmpty()) return null
@@ -57,8 +66,15 @@ internal object DesktopTrackMatcher {
 
         val targetArtists = artistNames(target.artist)
         val candidateArtists = artistNames(candidate.artist)
-        if (targetArtists.isNotEmpty() && candidateArtists.isNotEmpty() &&
+        // Credits that name nobody in common. Usually a different recording — but also how one
+        // artist reads in two scripts: YouTube Music in Korean credits 혁오, Tidal and Qobuz credit
+        // HYUKOH, so every Korean act missed Tidal/Qobuz on desktop while the phone, which already
+        // had this rule (TrackMatcher's CREDIT_OVERRIDE_SEC), found them. Same exact title and a
+        // runtime agreeing to the second is the same master in those catalogues.
+        val creditsDisagree = targetArtists.isNotEmpty() && candidateArtists.isNotEmpty() &&
             targetArtists.none { wanted -> candidateArtists.any { got -> sameArtist(wanted, got) } }
+        if (creditsDisagree &&
+            (!creditsByRuntime || target.isVideo || !withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC))
         ) return null
 
         val wantedDuration = target.durationMillis().takeIf { it > 0L }
@@ -68,6 +84,8 @@ internal object DesktopTrackMatcher {
         ) return null
 
         val artistScore = when {
+            // Below any row that does share a credit, so it never wins where one exists.
+            creditsDisagree -> -30
             targetArtists.isEmpty() || candidateArtists.isEmpty() -> 0
             targetArtists == candidateArtists -> 30
             else -> 20
@@ -215,4 +233,7 @@ internal object DesktopTrackMatcher {
     private val JOINING_WORDS = setOf("and")
 
     private const val DURATION_TOLERANCE_MS = 30_000L
+
+    /** How exactly two runtimes must agree to vouch for credits that disagree. */
+    private const val CREDIT_OVERRIDE_SEC = 2
 }

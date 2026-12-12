@@ -103,4 +103,19 @@ class ZarzSessionRevokedTest {
         assertTrue(session.verified.value)
         assertFalse(session.expired.value)
     }
+
+    @Test
+    fun aBusyBrokerSaysHowLongToWaitAndKeepsTheSession() {
+        val session = session("/dl/tid" to (429 to """{"error":"Server busy, retry shortly"}"""))
+        val busy = assertFailsWith<ZarzException> { runBlocking { session.post("/dl/tid", JsonObject(emptyMap())) } }
+        assertEquals(ZarzSession.BUSY_RETRY_MS, busy.retryAfterMs)
+        assertTrue(session.verified.value)
+    }
+
+    @Test
+    fun anyOtherFailureNamesNoWait() {
+        val session = session("/dl/tid" to (500 to """{"error":"Internal"}"""))
+        val failed = assertFailsWith<ZarzException> { runBlocking { session.post("/dl/tid", JsonObject(emptyMap())) } }
+        assertEquals(null, failed.retryAfterMs)
+    }
 }

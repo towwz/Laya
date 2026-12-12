@@ -7,6 +7,7 @@ import com.music.laya.platform.NetHttp
 import com.music.laya.platform.ioDispatcher
 import io.ktor.http.encodeURLParameter
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,8 +49,27 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
 
     abstract suspend fun search(query: String, limit: Int): List<LosslessTrack>
 
-    /** Null when the provider has no lossless copy; throws [VerificationRequired] when unverified. */
-    abstract suspend fun stream(trackId: String): LosslessStream?
+    /**
+     * Null when the provider has no lossless copy; throws [VerificationRequired] when unverified.
+     *
+     * A broker 429 ("Server busy, retry shortly") is asked again, with a fresh ticket, after the
+     * wait it names: it was the commonest reason a track that Tidal holds fell back to YouTube.
+     */
+    suspend fun stream(trackId: String): LosslessStream? {
+        var attempt = 0
+        while (true) {
+            try {
+                return fetchStream(trackId)
+            } catch (e: ZarzException) {
+                val wait = e.retryAfterMs ?: throw e
+                if (++attempt > BUSY_RETRIES) throw e
+                TrackLog.d(TAG, "  $label broker busy; asking again in ${wait}ms")
+                delay(wait.coerceIn(500L, MAX_BUSY_WAIT_MS))
+            }
+        }
+    }
+
+    protected abstract suspend fun fetchStream(trackId: String): LosslessStream?
 
     /** One-use ticket the broker wants before a stream call, bound to the track being asked for. */
     protected suspend fun ticket(provider: String, resource: String): String {
@@ -116,7 +136,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
 
         // LOSSLESS (16/44.1). The broker answers with a plain FLAC URL or, more often now, a DASH
         // manifest of FLAC segments, which is saved where the player can open it.
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val startedAt = Clock.System.now()
             val ticket = ticket("tid", trackId)
             val ticketAt = Clock.System.now()
@@ -193,7 +213,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
             }
         }
 
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val trackUrl = "https://open.qobuz.com/track/$trackId"
             val startedAt = Clock.System.now()
             // The broker hashes the ticket on `url`, not the id — see qobuz-web's fetchProviderDownloadInfo.
@@ -258,6 +278,12 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         }
 
         private const val SLOW_BROKER_MS = 3_000L
+
+        /** How many times a busy broker is asked again before the stream is given up. */
+        private const val BUSY_RETRIES = 2
+
+        /** The longest a busy broker's named wait is honoured; past it the race has moved on anyway. */
+        private const val MAX_BUSY_WAIT_MS = 4_000L
 
         private suspend fun http(
             url: String,

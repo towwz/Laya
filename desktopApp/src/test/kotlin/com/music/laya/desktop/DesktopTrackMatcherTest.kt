@@ -47,6 +47,26 @@ class DesktopTrackMatcherTest {
     }
 
     @Test
+    fun `on Tidal and Qobuz one act credited in two scripts matches when the runtime agrees`() {
+        // Seen in the log: 혁오's 'TOMBOY' had "no copy" on Tidal, which files it under HYUKOH.
+        val target = song("v", "TOMBOY", "혁오", "4:22")
+        val tidal = song("t", "TOMBOY", "HYUKOH", "4:23")
+        assertEquals(listOf(tidal), DesktopTrackMatcher.ranked(listOf(tidal), target, creditsByRuntime = true))
+        // Three seconds out is not the same master.
+        assertTrue(DesktopTrackMatcher.ranked(listOf(song("f", "TOMBOY", "HYUKOH", "4:25")), target, creditsByRuntime = true).isEmpty())
+        // Nor is it let through anywhere but the lossless catalogues.
+        assertNull(DesktopTrackMatcher.best(listOf(tidal), target))
+    }
+
+    @Test
+    fun `a properly credited row keeps a runtime-only row from being opened`() {
+        val target = song("v", "It's Raining", "비", "3:30")
+        val credited = song("a", "It's Raining", "비", "3:33")
+        val namesake = song("b", "It's Raining", "Someone Else", "3:30")
+        assertEquals(listOf(credited), DesktopTrackMatcher.ranked(listOf(namesake, credited), target, creditsByRuntime = true))
+    }
+
+    @Test
     fun `a remix keeps apart from the song with a Korean title`() {
         val target = song("v", "연애소설 (Love Soseol)", "tripleS", "2:59")
         val versionless = song("u", "연애소설", "tripleS", "2:59")
