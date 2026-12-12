@@ -90,6 +90,8 @@
     <string name="d_off">Désactivé</string>
     <string name="d_system_font">Utiliser la police du système</string>
     <string name="d_system_font_subtitle">Affiche le texte avec la police de votre ordinateur au lieu de SF Pro</string>
+    <string name="d_ui_scale">Taille de l\'interface</string>
+    <string name="d_ui_scale_subtitle">Agrandit ou réduit le texte, les boutons et toute la mise en page</string>
     <string name="d_voice_search">Recherche vocale</string>
     <string name="d_voice_search_language">Langue de la recherche vocale</string>
     <string name="d_voice_search_language_auto">Automatique</string>

@@ -90,6 +90,8 @@
     <string name="d_off">বন্ধ</string>
     <string name="d_system_font">সিস্টেম ফন্ট ব্যবহার করুন</string>
     <string name="d_system_font_subtitle">SF Pro-এর বদলে আপনার কম্পিউটারের ফন্টে লেখা দেখায়</string>
+    <string name="d_ui_scale">ইন্টারফেসের আকার</string>
+    <string name="d_ui_scale_subtitle">লেখা, বোতাম ও পুরো বিন্যাস বড় বা ছোট করে</string>
     <string name="d_voice_search">ভয়েস সার্চ</string>
     <string name="d_voice_search_language">ভয়েস সার্চের ভাষা</string>
     <string name="d_voice_search_language_auto">স্বয়ংক্রিয়</string>

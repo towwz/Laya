@@ -97,6 +97,8 @@
     <string name="d_translation_unavailable">Không thể dịch</string>
     <string name="d_what_the_translate_button_translates_into">Ngôn ngữ mà nút dịch trên lời bài hát sẽ dịch sang</string>
     <string name="d_system_font_subtitle">Hiển thị văn bản bằng phông chữ của máy tính thay vì SF Pro</string>
+    <string name="d_ui_scale">Kích thước giao diện</string>
+    <string name="d_ui_scale_subtitle">Phóng to hoặc thu nhỏ chữ, nút và toàn bộ bố cục</string>
     <string name="d_voice_download">Tải xuống (%1$s MB)</string>
     <string name="d_voice_downloading">Đang tải xuống %1$s%%</string>
     <string name="d_voice_download_failed">Tải xuống thất bại, hãy thử lại</string>

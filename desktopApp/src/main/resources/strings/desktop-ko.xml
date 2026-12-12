@@ -90,6 +90,8 @@
     <string name="d_off">끔</string>
     <string name="d_system_font">시스템 글꼴 사용</string>
     <string name="d_system_font_subtitle">SF Pro 대신 컴퓨터의 글꼴로 텍스트를 표시합니다</string>
+    <string name="d_ui_scale">인터페이스 크기</string>
+    <string name="d_ui_scale_subtitle">글자, 버튼과 전체 화면 배치를 크게 또는 작게 표시합니다</string>
     <string name="d_voice_search">음성 검색</string>
     <string name="d_voice_search_language">음성 검색 언어</string>
     <string name="d_voice_search_language_auto">자동</string>

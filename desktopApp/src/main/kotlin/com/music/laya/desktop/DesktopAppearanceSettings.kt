@@ -60,6 +60,25 @@ internal object DesktopAppearanceSettings {
 
     fun setPreferMusicOnly(value: Boolean) = write(KEY_PREFER_MUSIC_ONLY, value, _preferMusicOnly)
 
+    /** The sizes offered, in percent. Declared before [_uiScale], whose initialiser reads it. */
+    val UI_SCALES = listOf(90, 100, 110, 125, 150, 175)
+
+    private val _uiScale = MutableStateFlow(
+        DesktopPersistence().int(KEY_UI_SCALE, 100).takeIf { it in UI_SCALES } ?: 100,
+    )
+
+    /**
+     * The interface size in percent, on top of the display scale the OS already applies. A QHD
+     * monitor left at Windows' 100% drew every title and button tiny, with nothing in Laya to fix it.
+     */
+    val uiScale: StateFlow<Int> = _uiScale
+
+    fun setUiScale(percent: Int) {
+        if (percent !in UI_SCALES) return
+        DesktopPersistence().saveInt(KEY_UI_SCALE, percent)
+        _uiScale.value = percent
+    }
+
     private fun write(key: String, value: Boolean, into: MutableStateFlow<Boolean>) {
         DesktopPersistence().saveBoolean(key, value)
         into.value = value
@@ -72,4 +91,5 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_SYSTEM_FONT = "system_font"
     internal const val KEY_MINI_PLAYER_VIDEO = "mini_player_video"
     internal const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
+    internal const val KEY_UI_SCALE = "ui_scale_percent"
 }

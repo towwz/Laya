@@ -90,6 +90,8 @@
     <string name="d_off">Wyłączone</string>
     <string name="d_system_font">Użyj czcionki systemowej</string>
     <string name="d_system_font_subtitle">Wyświetla tekst czcionką komputera zamiast SF Pro</string>
+    <string name="d_ui_scale">Rozmiar interfejsu</string>
+    <string name="d_ui_scale_subtitle">Powiększa lub pomniejsza tekst, przyciski i cały układ</string>
     <string name="d_voice_search">Wyszukiwanie głosowe</string>
     <string name="d_voice_search_language">Język wyszukiwania głosowego</string>
     <string name="d_voice_search_language_auto">Automatycznie</string>

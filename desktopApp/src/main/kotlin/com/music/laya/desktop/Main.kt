@@ -209,7 +209,15 @@ private fun desktopMain() = application {
                 close = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
             )
         }
+        // Settings → Interface size, on top of the display scale the OS applies. Dialogs and
+        // popups opened from inside take it with them, being part of this composition.
+        val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+        val systemDensity = androidx.compose.ui.platform.LocalDensity.current
+        val scaledDensity = remember(systemDensity, uiScale) {
+            androidx.compose.ui.unit.Density(systemDensity.density * uiScale / 100f, systemDensity.fontScale)
+        }
         CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides scaledDensity,
             LocalDesktopWindowActions provides actions,
             LocalDesktopWindowScope provides this,
         ) {

@@ -90,6 +90,8 @@
     <string name="d_off">Desligado</string>
     <string name="d_system_font">Usar fonte do sistema</string>
     <string name="d_system_font_subtitle">Mostra o texto com a fonte do seu computador em vez da SF Pro</string>
+    <string name="d_ui_scale">Tamanho da interface</string>
+    <string name="d_ui_scale_subtitle">Aumenta ou diminui o texto, os botões e todo o layout</string>
     <string name="d_voice_search">Pesquisa por voz</string>
     <string name="d_voice_search_language">Idioma da pesquisa por voz</string>
     <string name="d_voice_search_language_auto">Automático</string>

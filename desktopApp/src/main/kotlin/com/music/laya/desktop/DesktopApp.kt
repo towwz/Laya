@@ -7853,6 +7853,29 @@ private fun DesktopSettingsScreen(
                         systemFont,
                         DesktopAppearanceSettings::setSystemFont,
                     )
+                    val uiScaleTitle = DesktopStrings["d_ui_scale", "Interface size"]
+                    val uiScaleSubtitle = DesktopStrings[
+                        "d_ui_scale_subtitle",
+                        "Makes text, buttons and the whole layout larger or smaller",
+                    ]
+                    if (settingsRowVisible(uiScaleTitle, uiScaleSubtitle)) {
+                        val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            Text(uiScaleTitle, fontWeight = FontWeight.Medium)
+                            Text(uiScaleSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DesktopAppearanceSettings.UI_SCALES.forEach { percent ->
+                                    FilterChip(
+                                        colors = desktopChipColors(),
+                                        selected = uiScale == percent,
+                                        onClick = { DesktopAppearanceSettings.setUiScale(percent) },
+                                        label = { Text("$percent%") },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val colorBackground by AppSettings.colorBackground.collectAsState()
                     SettingsToggle(
                         DesktopStrings["color_background", "Colour background"],
