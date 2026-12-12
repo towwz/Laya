@@ -23,7 +23,9 @@ import com.music.laya.playback.smart.planTransition
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -311,9 +313,18 @@ class DesktopPlaybackEngine(
             val localUrl = DesktopDownloadManager.savedFile(song)?.toAbsolutePath()?.toString()
             val resolved = localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
                 ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
+            // A load replaced by another track is cancelled, and the sources can hand that back as
+            // an ordinary failure. Acting on it marked the old track as failed and wrote its error
+            // over the new one; the failed-load retry then reloaded the old track, cancelling the
+            // new one, whose cancelled load did the same — two tracks taking turns failing.
+            if (!isActive || resolved.exceptionOrNull() is CancellationException) return@launch
             resolved.fold(
                 onSuccess = { live ->
                     val opened = openTrack(song, live.stream, startAtMs)
+                    if (!isActive) {
+                        opened.onSuccess { it.decoder.close() }
+                        return@launch
+                    }
                     opened.fold(
                         onSuccess = { track ->
                             searchingBetterFor = song.videoId.takeIf { live.pendingSubstitute != null }
