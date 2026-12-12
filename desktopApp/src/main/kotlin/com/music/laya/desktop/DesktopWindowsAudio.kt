@@ -17,36 +17,8 @@ internal object DesktopWindowsAudio {
                 .isSuccess
     }
 
-    private const val KEY_EXCLUSIVE = "wasapi_exclusive"
-
-    private val _exclusiveWanted = kotlinx.coroutines.flow.MutableStateFlow(
-        runCatching { DesktopPersistence().boolean(KEY_EXCLUSIVE, false) }.getOrDefault(false),
-    )
-
-    /**
-     * Settings → Audio's exclusive mode: Laya takes the device for itself, so the samples skip the
-     * Windows mixer, resampler and volume. Asked for at the next open; [exclusive] says whether the
-     * device actually granted it.
-     */
-    val exclusiveWanted: kotlinx.coroutines.flow.StateFlow<Boolean> = _exclusiveWanted
-
-    fun setExclusiveWanted(on: Boolean) {
-        DesktopPersistence().saveBoolean(KEY_EXCLUSIVE, on)
-        _exclusiveWanted.value = on
-    }
-
-    /** Whether the stream open now is exclusive. */
-    val exclusive: Boolean get() = available && nativeIsExclusive()
-
-    /** The integer bit depth an exclusive stream reaches the device at; 0 when shared. */
-    val exclusiveBits: Int get() = if (available) nativeExclusiveBits() else 0
-
-    /** Why the last open did not get what it asked for, when it says. */
-    val lastError: String get() = if (available) nativeLastError() else ""
-
     fun open(device: String, format: DesktopPcmFormat): Result<Int> = runCatching {
         check(available) { "native Windows audio is unavailable" }
-        nativeSetExclusive(_exclusiveWanted.value)
         val bytes = nativeOpen(
             device,
             format.sampleRate,
@@ -119,9 +91,6 @@ internal object DesktopWindowsAudio {
     @JvmStatic private external fun nativeClose()
     @JvmStatic private external fun nativeDeviceName(): String
     @JvmStatic private external fun nativeLastError(): String
-    @JvmStatic private external fun nativeSetExclusive(on: Boolean)
-    @JvmStatic private external fun nativeIsExclusive(): Boolean
-    @JvmStatic private external fun nativeExclusiveBits(): Int
 
     private const val LIBRARY = "laya_window"
 }

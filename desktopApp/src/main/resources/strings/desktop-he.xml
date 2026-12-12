@@ -92,8 +92,6 @@
     <string name="d_system_font_subtitle">מציג טקסט בגופן של המחשב במקום SF Pro</string>
     <string name="d_ui_scale">גודל הממשק</string>
     <string name="d_ui_scale_subtitle">מגדיל או מקטין את הטקסט, הכפתורים וכל הפריסה</string>
-    <string name="d_wasapi_exclusive">מצב בלעדי (WASAPI)</string>
-    <string name="d_wasapi_exclusive_subtitle">שולח את השמע ישירות להתקן, בלי המערבל של Windows, בקצב הדגימה המקורי של השיר. אפליקציות אחרות יושתקו ועוצמת Windows לא תשפיע. החל מהשיר הבא.</string>
     <string name="d_voice_search">חיפוש קולי</string>
     <string name="d_voice_search_language">שפת החיפוש הקולי</string>
     <string name="d_voice_search_language_auto">אוטומטי</string>

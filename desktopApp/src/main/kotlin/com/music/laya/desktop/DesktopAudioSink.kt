@@ -18,7 +18,6 @@ internal class DesktopAudioSink {
     /** The interface the samples are written through, while the output is open; null while it is not. */
     val outputApi: String?
         get() = when {
-            windowsOutput && DesktopWindowsAudio.exclusive -> "WASAPI (exclusive, ${DesktopWindowsAudio.exclusiveBits}-bit)"
             windowsOutput -> "WASAPI (shared)"
             line != null -> "Java Sound (javax.sound)"
             else -> null
@@ -63,15 +62,9 @@ internal class DesktopAudioSink {
                 format = requested
                 diagnosticBlocks = 0
                 closeLine(previous)
-                val mode = when {
-                    DesktopWindowsAudio.exclusive -> "WASAPI exclusive · ${DesktopWindowsAudio.exclusiveBits}-bit"
-                    DesktopWindowsAudio.exclusiveWanted.value ->
-                        "WASAPI shared (exclusive refused: ${DesktopWindowsAudio.lastError.ifBlank { "no reason given" }})"
-                    else -> "WASAPI shared"
-                }
                 DesktopTrackLog.log(
                     "audio output opened: ${deviceName ?: "Windows system default"} · " +
-                        "${requested.sampleRate} Hz · ${requested.channels} ch · $mode",
+                        "${requested.sampleRate} Hz · ${requested.channels} ch · WASAPI shared",
                 )
                 return@runCatching requested
             }

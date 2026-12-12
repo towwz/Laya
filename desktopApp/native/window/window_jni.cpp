@@ -337,14 +337,6 @@ int g_audio_rate = 0;
 UINT32 g_audio_channels = 0;
 UINT32 g_audio_bytes_per_sample = 0;
 bool g_audio_float = false;
-// Exclusive mode: asked for by the listener, and whether the stream open now actually got it. In
-// it the samples reach the device as they are — no Windows mixer, resampler or volume — so they
-// are written in the device's own integer layout ([g_out_*]) rather than the decoder's.
-bool g_audio_exclusive_wanted = false;
-bool g_audio_exclusive = false;
-UINT32 g_out_container_bits = 0;
-UINT32 g_out_valid_bits = 0;
-bool g_out_float = false;
 // Whether playback wants the stream running — independent of there being a client right now.
 bool g_audio_started = false;
 uint64_t g_audio_submitted_frames = 0;
@@ -470,7 +462,6 @@ void release_client_locked() {
         g_audio_client = nullptr;
     }
     g_audio_buffer_frames = 0;
-    g_audio_exclusive = false;
     g_audio_endpoint_id.clear();
     g_audio_device_name.clear();
 }
@@ -580,93 +571,8 @@ IMMDevice* resolve_device_locked(const std::wstring& wanted) {
     return default_device(enumerator);
 }
 
-const GUID kSubtypePcm = {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
-const GUID kSubtypeFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
-
-WAVEFORMATEXTENSIBLE exclusive_format(UINT32 container, UINT32 valid, bool floating) {
-    WAVEFORMATEXTENSIBLE format{};
-    format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-    format.Format.nChannels = static_cast<WORD>(g_audio_channels);
-    format.Format.nSamplesPerSec = static_cast<DWORD>(g_audio_rate);
-    format.Format.wBitsPerSample = static_cast<WORD>(container);
-    format.Format.nBlockAlign = static_cast<WORD>(g_audio_channels * container / 8);
-    format.Format.nAvgBytesPerSec = format.Format.nSamplesPerSec * format.Format.nBlockAlign;
-    format.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
-    format.Samples.wValidBitsPerSample = static_cast<WORD>(valid);
-    format.dwChannelMask = g_audio_channels == 1 ? SPEAKER_FRONT_CENTER
-        : g_audio_channels == 2 ? (SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT) : 0;
-    format.SubFormat = floating ? kSubtypeFloat : kSubtypePcm;
-    return format;
-}
-
-/**
- * Opens [device] in exclusive mode at the stream's own rate, in the first layout the device takes
- * natively — deepest integer first. False (with nothing held) when it takes none at this rate, or
- * another application holds it; the caller then falls back to shared mode.
- */
-bool start_exclusive_locked(IMMDevice* device) {
-    struct Layout { UINT32 container; UINT32 valid; bool floating; };
-    const Layout layouts[] = {{32, 24, false}, {24, 24, false}, {32, 32, false}, {16, 16, false}, {32, 32, true}};
-    IAudioClient* client = nullptr;
-    HRESULT status = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
-    if (FAILED(status) || client == nullptr) return false;
-    const Layout* chosen = nullptr;
-    WAVEFORMATEXTENSIBLE format{};
-    for (const Layout& layout : layouts) {
-        format = exclusive_format(layout.container, layout.valid, layout.floating);
-        if (client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format.Format, nullptr) == S_OK) {
-            chosen = &layout;
-            break;
-        }
-    }
-    if (chosen == nullptr) {
-        client->Release();
-        g_audio_error = L"The device takes no exclusive-mode format at this sample rate";
-        return false;
-    }
-    // Timer-driven, polled by write_audio like the shared stream; 100 ms is inside what every
-    // driver allows for an exclusive buffer.
-    REFERENCE_TIME duration = 1'000'000;
-    status = client->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, duration, duration, &format.Format, nullptr);
-    if (status == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
-        UINT32 frames = 0;
-        client->GetBufferSize(&frames);
-        client->Release();
-        client = nullptr;
-        duration = static_cast<REFERENCE_TIME>(10'000'000.0 * frames / g_audio_rate + 0.5);
-        status = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client));
-        if (SUCCEEDED(status) && client != nullptr) {
-            status = client->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, duration, duration, &format.Format, nullptr);
-        }
-    }
-    if (FAILED(status) || client == nullptr) {
-        if (client != nullptr) client->Release();
-        set_audio_error(L"Starting WASAPI exclusive mode", status);
-        return false;
-    }
-    g_audio_client = client;
-    status = g_audio_client->GetBufferSize(&g_audio_buffer_frames);
-    if (SUCCEEDED(status)) {
-        status = g_audio_client->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void**>(&g_audio_render));
-    }
-    if (SUCCEEDED(status) && g_audio_started) status = g_audio_client->Start();
-    if (FAILED(status) || g_audio_render == nullptr) {
-        set_audio_error(L"Starting the WASAPI exclusive stream", status);
-        release_client_locked();
-        return false;
-    }
-    g_out_container_bits = chosen->container;
-    g_out_valid_bits = chosen->valid;
-    g_out_float = chosen->floating;
-    g_audio_exclusive = true;
-    g_audio_endpoint_id = endpoint_id(device);
-    g_audio_device_name = property_string(device, PKEY_Device_FriendlyName);
-    return true;
-}
-
 /** Builds the render stream on [device] in the stored format; starts it if playback is running. */
 bool start_client_locked(IMMDevice* device) {
-    if (g_audio_exclusive_wanted && start_exclusive_locked(device)) return true;
     HRESULT status = device->Activate(
         __uuidof(IAudioClient), CLSCTX_ALL, nullptr,
         reinterpret_cast<void**>(&g_audio_client));
@@ -836,29 +742,7 @@ int write_audio(const float* samples, int sample_count, float gain) {
         }
         const size_t first = static_cast<size_t>(frame_at) * g_audio_channels;
         const size_t values = static_cast<size_t>(frames) * g_audio_channels;
-        if (g_audio_exclusive) {
-            // Scaled by 2^(bits-1), the same factor the decoder divided by, so at full volume a
-            // 16- or 24-bit source arrives as the exact integers it was decoded from.
-            if (g_out_float) {
-                auto* output = reinterpret_cast<float*>(target);
-                for (size_t index = 0; index < values; ++index) {
-                    output[index] = std::clamp(samples[first + index] * gain, -1.0f, 1.0f);
-                }
-            } else {
-                const double scale = std::ldexp(1.0, static_cast<int>(g_out_valid_bits) - 1);
-                const int64_t high = static_cast<int64_t>(scale) - 1;
-                const int64_t low = -static_cast<int64_t>(scale);
-                const UINT32 bytes = g_out_container_bits / 8;
-                const int shift = static_cast<int>(g_out_container_bits - g_out_valid_bits);
-                for (size_t index = 0; index < values; ++index) {
-                    const double value = static_cast<double>(samples[first + index]) * gain;
-                    const int64_t whole = std::clamp(static_cast<int64_t>(std::llround(value * scale)), low, high);
-                    const uint32_t word = static_cast<uint32_t>(static_cast<int32_t>(whole) << shift);
-                    BYTE* at = target + index * bytes;
-                    for (UINT32 b = 0; b < bytes; ++b) at[b] = static_cast<BYTE>(word >> (8 * b));
-                }
-            }
-        } else if (g_audio_float) {
+        if (g_audio_float) {
             auto* output = reinterpret_cast<float*>(target);
             for (size_t index = 0; index < values; ++index) {
                 output[index] = std::clamp(samples[first + index] * gain, -1.0f, 1.0f);
@@ -1070,24 +954,6 @@ Java_com_music_laya_desktop_DesktopWindowsAudio_nativeDeviceName(JNIEnv* env, jc
     return env->NewString(
         reinterpret_cast<const jchar*>(g_audio_device_name.c_str()),
         static_cast<jsize>(g_audio_device_name.size()));
-}
-
-JNIEXPORT void JNICALL
-Java_com_music_laya_desktop_DesktopWindowsAudio_nativeSetExclusive(JNIEnv*, jclass, jboolean on) {
-    std::lock_guard<std::mutex> guard(g_audio_mutex);
-    g_audio_exclusive_wanted = on == JNI_TRUE;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_music_laya_desktop_DesktopWindowsAudio_nativeIsExclusive(JNIEnv*, jclass) {
-    std::lock_guard<std::mutex> guard(g_audio_mutex);
-    return g_audio_exclusive ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT jint JNICALL
-Java_com_music_laya_desktop_DesktopWindowsAudio_nativeExclusiveBits(JNIEnv*, jclass) {
-    std::lock_guard<std::mutex> guard(g_audio_mutex);
-    return g_audio_exclusive ? static_cast<jint>(g_out_valid_bits) : 0;
 }
 
 JNIEXPORT jstring JNICALL

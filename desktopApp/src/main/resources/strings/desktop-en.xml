@@ -94,8 +94,6 @@
     <string name="d_system_font_subtitle">Shows text in your computer\'s font instead of SF Pro</string>
     <string name="d_ui_scale">Interface size</string>
     <string name="d_ui_scale_subtitle">Makes text, buttons and the whole layout larger or smaller</string>
-    <string name="d_wasapi_exclusive">Exclusive mode (WASAPI)</string>
-    <string name="d_wasapi_exclusive_subtitle">Sends audio straight to the device, past the Windows mixer, at the song's own sample rate. Other apps go silent and the Windows volume has no effect. From the next song.</string>
     <string name="d_voice_search">Voice search</string>
     <string name="d_voice_search_language">Voice search language</string>
     <string name="d_voice_search_language_auto">Auto</string>

@@ -99,8 +99,6 @@
     <string name="d_system_font_subtitle">Hiển thị văn bản bằng phông chữ của máy tính thay vì SF Pro</string>
     <string name="d_ui_scale">Kích thước giao diện</string>
     <string name="d_ui_scale_subtitle">Phóng to hoặc thu nhỏ chữ, nút và toàn bộ bố cục</string>
-    <string name="d_wasapi_exclusive">Chế độ độc quyền (WASAPI)</string>
-    <string name="d_wasapi_exclusive_subtitle">Gửi âm thanh thẳng tới thiết bị, bỏ qua bộ trộn của Windows, ở tần số lấy mẫu gốc của bài hát. Ứng dụng khác sẽ im lặng và âm lượng Windows không có tác dụng. Áp dụng từ bài tiếp theo.</string>
     <string name="d_voice_download">Tải xuống (%1$s MB)</string>
     <string name="d_voice_downloading">Đang tải xuống %1$s%%</string>
     <string name="d_voice_download_failed">Tải xuống thất bại, hãy thử lại</string>

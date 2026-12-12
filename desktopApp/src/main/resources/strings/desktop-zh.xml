@@ -92,8 +92,6 @@
     <string name="d_system_font_subtitle">以电脑的字体显示文字，而非 SF Pro</string>
     <string name="d_ui_scale">界面大小</string>
     <string name="d_ui_scale_subtitle">放大或缩小文字、按钮和整个布局</string>
-    <string name="d_wasapi_exclusive">独占模式 (WASAPI)</string>
-    <string name="d_wasapi_exclusive_subtitle">绕过 Windows 混音器，以歌曲原始采样率直接输出到设备。其他应用将无声，Windows 音量也不再生效。从下一首开始生效。</string>
     <string name="d_voice_search">语音搜索</string>
     <string name="d_voice_search_language">语音搜索语言</string>
     <string name="d_voice_search_language_auto">自动</string>

@@ -8113,18 +8113,6 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["pipeline_output_device", "Output device"],
                         DesktopAudioDevices.label(),
                     ) { onOpenAudioOutput() }
-                    if (DesktopPlatform.isWindows) {
-                        val exclusive by DesktopWindowsAudio.exclusiveWanted.collectAsState()
-                        SettingsToggle(
-                            DesktopStrings["d_wasapi_exclusive", "Exclusive mode (WASAPI)"],
-                            DesktopStrings[
-                                "d_wasapi_exclusive_subtitle",
-                                "Sends audio straight to the device, past the Windows mixer, at the song's own sample rate. Other apps go silent and the Windows volume has no effect. From the next song.",
-                            ],
-                            exclusive,
-                            DesktopWindowsAudio::setExclusiveWanted,
-                        )
-                    }
                 }
             }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {

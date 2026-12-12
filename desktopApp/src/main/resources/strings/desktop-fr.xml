@@ -92,8 +92,6 @@
     <string name="d_system_font_subtitle">Affiche le texte avec la police de votre ordinateur au lieu de SF Pro</string>
     <string name="d_ui_scale">Taille de l\'interface</string>
     <string name="d_ui_scale_subtitle">Agrandit ou réduit le texte, les boutons et toute la mise en page</string>
-    <string name="d_wasapi_exclusive">Mode exclusif (WASAPI)</string>
-    <string name="d_wasapi_exclusive_subtitle">Envoie le son directement au périphérique, sans le mélangeur de Windows, à la fréquence d'origine du morceau. Les autres apps se taisent et le volume de Windows ne s'applique plus. À partir du morceau suivant.</string>
     <string name="d_voice_search">Recherche vocale</string>
     <string name="d_voice_search_language">Langue de la recherche vocale</string>
     <string name="d_voice_search_language_auto">Automatique</string>
