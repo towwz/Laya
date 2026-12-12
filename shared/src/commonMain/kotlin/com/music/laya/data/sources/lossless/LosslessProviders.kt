@@ -236,14 +236,29 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
                 obj?.let { o -> listOf("download_url", "url", "link").map { o.str(it) }.firstOrNull(String::isNotBlank) }
             } ?: return null
             val rate = (payload["sampling_rate"] ?: nested?.get("sampling_rate"))?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+            // The broker usually states neither figure, but the file URL names Qobuz's tier.
+            val tier = qobuzTier(url)
             return LosslessStream(
                 url = url,
                 format = StreamFormat(
                     codec = "flac",
-                    bitDepth = (payload["bit_depth"] ?: nested?.get("bit_depth"))?.jsonPrimitive?.intOrNull,
-                    sampleRateHz = rate?.let { if (it < 1000) (it * 1000).toInt() else it.toInt() },
+                    bitDepth = (payload["bit_depth"] ?: nested?.get("bit_depth"))?.jsonPrimitive?.intOrNull ?: tier?.first,
+                    sampleRateHz = rate?.let { if (it < 1000) (it * 1000).toInt() else it.toInt() } ?: tier?.second,
                 ),
             )
+        }
+
+        /**
+         * Bit depth and, where the tier fixes it, sample rate from a Qobuz file URL's `fmt`: 6 is
+         * 16/44.1, 7 is 24-bit up to 96 kHz, 27 is 24-bit up to 192 kHz. Null for anything else.
+         */
+        internal fun qobuzTier(url: String): Pair<Int, Int?>? {
+            val fmt = Regex("""[?&]fmt=(\d+)""").find(url)?.groupValues?.get(1)?.toIntOrNull()
+            return when (fmt) {
+                6 -> 16 to 44_100
+                7, 27 -> 24 to null
+                else -> null
+            }
         }
     }
 

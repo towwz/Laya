@@ -92,6 +92,8 @@
     <string name="d_system_font_subtitle">Wyświetla tekst czcionką komputera zamiast SF Pro</string>
     <string name="d_ui_scale">Rozmiar interfejsu</string>
     <string name="d_ui_scale_subtitle">Powiększa lub pomniejsza tekst, przyciski i cały układ</string>
+    <string name="d_wasapi_exclusive">Tryb wyłączny (WASAPI)</string>
+    <string name="d_wasapi_exclusive_subtitle">Wysyła dźwięk prosto do urządzenia, z pominięciem miksera Windows, z oryginalną częstotliwością utworu. Inne aplikacje milkną, a głośność Windows nie działa. Od następnego utworu.</string>
     <string name="d_voice_search">Wyszukiwanie głosowe</string>
     <string name="d_voice_search_language">Język wyszukiwania głosowego</string>
     <string name="d_voice_search_language_auto">Automatycznie</string>

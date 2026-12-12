@@ -633,9 +633,7 @@ internal object DesktopSourceRegistry {
         quality: String?,
     ): Deferred<DesktopStream?>? {
         if (playing.format.isLossless || playing.format.isDolbyAtmos) return null
-        val winnerRank = configs().firstOrNull { it.id == playing.sourceId }?.kind?.rank
-            ?: DesktopSourceKind.YOUTUBE.rank
-        val better = candidates.filter { it.config.kind.rank < winnerRank }
+        val better = candidates.filter { ranksAbove(it.config, playing.sourceId) }
         if (better.isEmpty()) return null
         DesktopTrackLog.log(
             "still looking for a better copy of '${song.title}' from " +
@@ -712,9 +710,35 @@ internal object DesktopSourceRegistry {
         }
     }
 
+    /**
+     * Whether [source] comes before the source [playingId] is playing from: by the listener's own
+     * order once they have arranged the list, else by kind as always. Nothing playing, or a source
+     * no longer listed, counts as YouTube — last.
+     */
+    private fun ranksAbove(source: DesktopSourceConfig, playingId: String?): Boolean {
+        val all = configs()
+        val playing = all.firstOrNull { it.id == playingId }
+        if (!DesktopSourceOrder.custom) return source.kind.rank < (playing?.kind ?: DesktopSourceKind.YOUTUBE).rank
+        val order = all.inSourceOrder()
+        val at = order.indexOfFirst { it.id == source.id }
+        val playingAt = order.indexOfFirst { it.id == playingId }.takeIf { it >= 0 } ?: order.size
+        return at in 0 until playingAt
+    }
+
     /** Whether a copy found after the fact is worth interrupting playback for. */
     internal fun worthSwapping(candidate: DesktopStreamFormat, playing: DesktopStreamFormat?): Boolean {
-        if (candidate.isLossless) return true
+        if (candidate.isLossless) {
+            if (playing == null || !playing.isLossless) return true
+            // Lossless for lossless only when it is more of it: a late Tidal 16/44.1 used to replace a
+            // Qobuz 24/96 already playing, since any lossless answer counted as an upgrade. Now no
+            // stated figure may be lower and at least one must be higher; a figure either side
+            // leaves unstated is not compared (Qobuz's 24-bit tier names no rate up front).
+            val differences = listOf(
+                candidate.bitDepth to playing.bitDepth,
+                candidate.sampleRateHz to playing.sampleRateHz,
+            ).mapNotNull { (offered, heard) -> if (offered != null && heard != null) offered - heard else null }
+            return differences.none { it < 0 } && differences.any { it > 0 }
+        }
         val gain = (candidate.kbps ?: return false) - (playing?.kbps ?: return false)
         return gain >= UPGRADE_MIN_GAIN_KBPS
     }
@@ -735,10 +759,8 @@ internal object DesktopSourceRegistry {
         // from the first pass must not make the retry a cache hit.
         DesktopAddonSource.clearCompletedTrackCalls()
         if (warmed?.first == song.videoId) warmed = null
-        val playingRank = configs().firstOrNull { it.id == playing?.sourceId }?.kind?.rank
-            ?: DesktopSourceKind.YOUTUBE.rank
         val better = playbackAdapters(quality).filter {
-            it.config.kind != DesktopSourceKind.YOUTUBE && it.config.kind.rank < playingRank
+            it.config.kind != DesktopSourceKind.YOUTUBE && ranksAbove(it.config, playing?.sourceId)
         }
         if (better.isEmpty()) return null
         DesktopTrackLog.log(

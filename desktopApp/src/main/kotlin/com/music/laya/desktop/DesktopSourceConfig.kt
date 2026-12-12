@@ -160,11 +160,47 @@ internal data class DesktopSourceConfig(
 }
 
 /**
- * The walk order: by kind rank, and within a rank by the order the list is stored in, which is the
- * order the user added or arranged them in.
+ * The walk order. Until the listener arranges the list it is by kind rank, and within a rank by the
+ * order the list is stored in; once they have ([DesktopSourceOrder.custom]) it is the stored order
+ * itself, with YouTube Music always last — it is the fallback every other source is tried before.
  */
-internal fun List<DesktopSourceConfig>.inSourceOrder(): List<DesktopSourceConfig> =
-    sortedBy { it.kind.rank }
+internal fun List<DesktopSourceConfig>.inSourceOrder(
+    custom: Boolean = DesktopSourceOrder.custom,
+): List<DesktopSourceConfig> =
+    if (custom) sortedBy { it.kind == DesktopSourceKind.YOUTUBE } else sortedBy { it.kind.rank }
+
+/** Whether the listener has put the sources in an order of their own (Settings → Sources). */
+internal object DesktopSourceOrder {
+    private const val KEY = "source_order_custom"
+
+    @Volatile
+    var custom: Boolean = runCatching { DesktopPersistence().boolean(KEY, false) }.getOrDefault(false)
+        private set
+
+    fun markCustom() {
+        DesktopPersistence().saveBoolean(KEY, true)
+        custom = true
+    }
+}
+
+/**
+ * Moves any source but YouTube Music one place up or down the walk, across kinds: Qobuz above Tidal,
+ * Tidal above an addon. YouTube Music stays last. Returns the whole list in its new order.
+ */
+internal fun moveSource(
+    configs: List<DesktopSourceConfig>,
+    sourceId: String,
+    delta: Int,
+    custom: Boolean = DesktopSourceOrder.custom,
+): List<DesktopSourceConfig> {
+    val ordered = configs.inSourceOrder(custom)
+    val movable = ordered.filter { it.kind != DesktopSourceKind.YOUTUBE }.toMutableList()
+    val from = movable.indexOfFirst { it.id == sourceId }
+    if (from < 0) return ordered
+    val to = (from + delta).coerceIn(0, movable.lastIndex)
+    if (from != to) movable.add(to, movable.removeAt(from))
+    return movable + ordered.filter { it.kind == DesktopSourceKind.YOUTUBE }
+}
 
 /** URL identity used to reject a second config for the same addon. */
 internal fun canonicalSourceUrl(raw: String): String {

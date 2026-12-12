@@ -4868,7 +4868,19 @@ fun LayaDesktopApp() {
                                                 (saved.kind == DesktopSourceKind.CUSTOM_MODULE &&
                                                     it.kind == DesktopSourceKind.CUSTOM_MODULE)
                                         }
-                                        persistence.saveSourceConfigs((without + saved).inSourceOrder())
+                                        // An edited source keeps its place in an order the listener arranged.
+                                        val updated = if (sourceConfigs.any { it.id == saved.id }) {
+                                            sourceConfigs.mapNotNull {
+                                                when {
+                                                    it.id == saved.id -> saved
+                                                    it in without -> it
+                                                    else -> null
+                                                }
+                                            }
+                                        } else {
+                                            without + saved
+                                        }
+                                        persistence.saveSourceConfigs(updated.inSourceOrder())
                                         sourceConfigs = persistence.sourceConfigs()
                                         // Whatever was held for this entry describes a server that may no
                                         // longer be the one selected.
@@ -4884,8 +4896,9 @@ fun LayaDesktopApp() {
                                         }
                                     },
                                     onMoveSource = { config, delta ->
-                                        val next = moveUserSource(sourceConfigs, config.id, delta)
+                                        val next = moveSource(sourceConfigs, config.id, delta)
                                         persistence.saveSourceConfigs(next)
+                                        DesktopSourceOrder.markCustom()
                                         sourceConfigs = persistence.sourceConfigs()
                                     },
                                     onTestSource = { candidate ->
@@ -8100,6 +8113,18 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["pipeline_output_device", "Output device"],
                         DesktopAudioDevices.label(),
                     ) { onOpenAudioOutput() }
+                    if (DesktopPlatform.isWindows) {
+                        val exclusive by DesktopWindowsAudio.exclusiveWanted.collectAsState()
+                        SettingsToggle(
+                            DesktopStrings["d_wasapi_exclusive", "Exclusive mode (WASAPI)"],
+                            DesktopStrings[
+                                "d_wasapi_exclusive_subtitle",
+                                "Sends audio straight to the device, past the Windows mixer, at the song's own sample rate. Other apps go silent and the Windows volume has no effect. From the next song.",
+                            ],
+                            exclusive,
+                            DesktopWindowsAudio::setExclusiveWanted,
+                        )
+                    }
                 }
             }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {
@@ -8151,8 +8176,9 @@ private fun DesktopSettingsScreen(
             if (section == DesktopSettingsSection.SOURCES) item {
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"]) {
                     val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
-                    val userAddedIds = sourceConfigs.inSourceOrder()
-                        .filter(DesktopSourceConfig::isUserAdded)
+                    // Every source but YouTube Music moves, across kinds; YouTube stays last.
+                    val movableIds = sourceConfigs.inSourceOrder()
+                        .filter { it.kind != DesktopSourceKind.YOUTUBE }
                         .map(DesktopSourceConfig::id)
                     sourceConfigs.inSourceOrder().forEachIndexed { index, config ->
                         if (!settingsRowVisible(sourcesHeading, config.displayName)) return@forEachIndexed
@@ -8187,10 +8213,10 @@ private fun DesktopSettingsScreen(
                                     }
                                 }
                             },
-                            onMoveUp = if (userAddedIds.indexOf(config.id) > 0) {
+                            onMoveUp = if (movableIds.indexOf(config.id) > 0) {
                                 { onMoveSource(config, -1) }
                             } else null,
-                            onMoveDown = if (userAddedIds.indexOf(config.id) in 0 until userAddedIds.lastIndex) {
+                            onMoveDown = if (movableIds.indexOf(config.id) in 0 until movableIds.lastIndex) {
                                 { onMoveSource(config, 1) }
                             } else null,
                         )
@@ -8283,7 +8309,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("laya.version") ?: "1.9.8.2" }
+    val version = remember { System.getProperty("laya.version") ?: "1.9.8.3" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

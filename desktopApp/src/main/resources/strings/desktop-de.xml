@@ -92,6 +92,8 @@
     <string name="d_system_font_subtitle">Zeigt Text in der Schrift deines Computers statt in SF Pro</string>
     <string name="d_ui_scale">Oberflächengröße</string>
     <string name="d_ui_scale_subtitle">Vergrößert oder verkleinert Text, Schaltflächen und das gesamte Layout</string>
+    <string name="d_wasapi_exclusive">Exklusiver Modus (WASAPI)</string>
+    <string name="d_wasapi_exclusive_subtitle">Sendet den Ton direkt an das Gerät, am Windows-Mixer vorbei, mit der Abtastrate des Titels. Andere Apps verstummen und die Windows-Lautstärke wirkt nicht. Ab dem nächsten Titel.</string>
     <string name="d_voice_search">Sprachsuche</string>
     <string name="d_voice_search_language">Sprache der Sprachsuche</string>
     <string name="d_voice_search_language_auto">Automatisch</string>

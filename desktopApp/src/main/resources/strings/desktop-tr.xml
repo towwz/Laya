@@ -92,6 +92,8 @@
     <string name="d_system_font_subtitle">Metni SF Pro yerine bilgisayarınızın yazı tipiyle gösterir</string>
     <string name="d_ui_scale">Arayüz boyutu</string>
     <string name="d_ui_scale_subtitle">Metni, düğmeleri ve tüm düzeni büyütür veya küçültür</string>
+    <string name="d_wasapi_exclusive">Özel mod (WASAPI)</string>
+    <string name="d_wasapi_exclusive_subtitle">Sesi Windows mikserini atlayarak, şarkının kendi örnekleme hızında doğrudan cihaza gönderir. Diğer uygulamalar sessiz kalır ve Windows ses düzeyi etki etmez. Sonraki şarkıdan itibaren.</string>
     <string name="d_voice_search">Sesli arama</string>
     <string name="d_voice_search_language">Sesli arama dili</string>
     <string name="d_voice_search_language_auto">Otomatik</string>

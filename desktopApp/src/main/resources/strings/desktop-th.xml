@@ -100,6 +100,8 @@
     <string name="d_system_font_subtitle">แสดงข้อความด้วยฟอนต์ของคอมพิวเตอร์คุณแทน SF Pro</string>
     <string name="d_ui_scale">ขนาดอินเทอร์เฟซ</string>
     <string name="d_ui_scale_subtitle">ขยายหรือย่อข้อความ ปุ่ม และเลย์เอาต์ทั้งหมด</string>
+    <string name="d_wasapi_exclusive">โหมดเอกสิทธิ์ (WASAPI)</string>
+    <string name="d_wasapi_exclusive_subtitle">ส่งเสียงตรงไปยังอุปกรณ์โดยไม่ผ่านมิกเซอร์ของ Windows ที่อัตราสุ่มตัวอย่างเดิมของเพลง แอปอื่นจะไม่มีเสียงและระดับเสียงของ Windows จะไม่มีผล มีผลตั้งแต่เพลงถัดไป</string>
     <string name="d_voice_download">ดาวน์โหลด (%1$s MB)</string>
     <string name="d_voice_downloading">กำลังดาวน์โหลด %1$s%%</string>
     <string name="d_voice_download_failed">ดาวน์โหลดไม่สำเร็จ ลองอีกครั้ง</string>

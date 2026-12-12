@@ -92,6 +92,8 @@
     <string name="d_system_font_subtitle">SF Pro-এর বদলে আপনার কম্পিউটারের ফন্টে লেখা দেখায়</string>
     <string name="d_ui_scale">ইন্টারফেসের আকার</string>
     <string name="d_ui_scale_subtitle">লেখা, বোতাম ও পুরো বিন্যাস বড় বা ছোট করে</string>
+    <string name="d_wasapi_exclusive">এক্সক্লুসিভ মোড (WASAPI)</string>
+    <string name="d_wasapi_exclusive_subtitle">Windows মিক্সার এড়িয়ে গানের নিজস্ব স্যাম্পল রেটে অডিও সরাসরি ডিভাইসে পাঠায়। অন্য অ্যাপ নীরব থাকে এবং Windows ভলিউম কাজ করে না। পরের গান থেকে।</string>
     <string name="d_voice_search">ভয়েস সার্চ</string>
     <string name="d_voice_search_language">ভয়েস সার্চের ভাষা</string>
     <string name="d_voice_search_language_auto">স্বয়ংক্রিয়</string>
