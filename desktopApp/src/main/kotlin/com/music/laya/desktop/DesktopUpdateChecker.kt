@@ -64,7 +64,7 @@ internal object DesktopUpdateChecker {
             }
             .reduceOrNull { best, next -> if (isNewer(next.second, best.second)) next else best }
 
-    val currentVersion: String = System.getProperty("laya.version") ?: "1.9.8.3"
+    val currentVersion: String = System.getProperty("laya.version") ?: "1.9.9.1"
 
     private val json = Json { ignoreUnknownKeys = true }
 

@@ -234,10 +234,10 @@ class DesktopAddonTest {
             DesktopSourceConfig("qobuz", DesktopSourceKind.QOBUZ),
             DesktopSourceConfig("a", DesktopSourceKind.ADDON, baseUrl = "https://a.example"),
         )
-        // From the default order (addon, tidal, qobuz, youtube), Qobuz moves above the addon.
-        val once = moveSource(sources, "qobuz", -1, custom = false)
-        assertEquals(listOf("a", "qobuz", "tidal", "youtube"), once.map { it.id })
-        val twice = moveSource(once, "qobuz", -1, custom = true)
+        // From the default order (addon, qobuz, tidal, youtube), Tidal moves above Qobuz; then Qobuz goes above both.
+        val once = moveSource(sources, "tidal", -1, custom = false)
+        assertEquals(listOf("a", "tidal", "qobuz", "youtube"), once.map { it.id })
+        val twice = moveSource(moveSource(once, "qobuz", -1, custom = true), "qobuz", -1, custom = true)
         assertEquals(listOf("qobuz", "a", "tidal", "youtube"), twice.map { it.id })
         // An arranged list is walked as stored, YouTube Music last.
         assertEquals(listOf("qobuz", "a", "tidal", "youtube"), (listOf(twice.last()) + twice.dropLast(1)).inSourceOrder(custom = true).map { it.id })

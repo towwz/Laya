@@ -142,6 +142,7 @@ internal data class DesktopSourceConfig(
      * addons only answer the client they were written for — `BitChord/v1.8.1`, say.
      */
     val userAgent: String = "",
+    val apiKey: String = "",
 ) {
     val displayName: String
         get() = label.ifBlank {
@@ -157,7 +158,14 @@ internal data class DesktopSourceConfig(
     /** Whether this entry exists because the user added it, and so can be removed. */
     val isUserAdded: Boolean
         get() = kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE
+
+    /** User-added and reorderable: the build-seeded Nightly addon has a fixed place. */
+    val isReorderable: Boolean
+        get() = isUserAdded && id != NIGHTLY_SOURCE_ID
 }
+
+/** The build-seeded HiRes-Nightly addon's id. */
+internal const val NIGHTLY_SOURCE_ID = "__build_nightly__"
 
 /**
  * The walk order. Until the listener arranges the list it is by kind rank, and within a rank by the
@@ -167,7 +175,18 @@ internal data class DesktopSourceConfig(
 internal fun List<DesktopSourceConfig>.inSourceOrder(
     custom: Boolean = DesktopSourceOrder.custom,
 ): List<DesktopSourceConfig> =
-    if (custom) sortedBy { it.kind == DesktopSourceKind.YOUTUBE } else sortedBy { it.kind.rank }
+    if (custom) sortedBy { it.kind == DesktopSourceKind.YOUTUBE } else inDefaultOrder()
+
+/** The original app's order: added sources, Qobuz, Tidal, the build-seeded Nightly addon, then the rest. */
+private fun List<DesktopSourceConfig>.inDefaultOrder(): List<DesktopSourceConfig> {
+    val userAddons = filter(DesktopSourceConfig::isReorderable)
+    val nightly = firstOrNull { it.id == NIGHTLY_SOURCE_ID }
+    val lossless = filter { it.kind == DesktopSourceKind.QOBUZ || it.kind == DesktopSourceKind.TIDAL }
+        .sortedBy { it.kind != DesktopSourceKind.QOBUZ }
+    val rest = filter { !it.isUserAdded && it.kind != DesktopSourceKind.QOBUZ && it.kind != DesktopSourceKind.TIDAL }
+        .sortedBy { it.kind.rank }
+    return userAddons + lossless + listOfNotNull(nightly) + rest
+}
 
 /** Whether the listener has put the sources in an order of their own (Settings → Sources). */
 internal object DesktopSourceOrder {
@@ -233,12 +252,12 @@ internal fun moveUserSource(
     sourceId: String,
     delta: Int,
 ): List<DesktopSourceConfig> {
-    val userAdded = configs.inSourceOrder().filter(DesktopSourceConfig::isUserAdded).toMutableList()
+    val userAdded = configs.inSourceOrder().filter(DesktopSourceConfig::isReorderable).toMutableList()
     val from = userAdded.indexOfFirst { it.id == sourceId }
     if (from < 0) return configs
     val to = (from + delta).coerceIn(0, userAdded.lastIndex)
     if (from == to) return configs
     val moved = userAdded.removeAt(from)
     userAdded.add(to, moved)
-    return (userAdded + configs.filterNot(DesktopSourceConfig::isUserAdded)).inSourceOrder()
+    return (userAdded + configs.filterNot(DesktopSourceConfig::isReorderable)).inSourceOrder()
 }

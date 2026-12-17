@@ -35,4 +35,18 @@ class CanvasMatchTest {
         assertTrue(hit("夜に駆ける", "YOASOBI").matches("夜に駆ける", "YOASOBI", null))
         assertTrue(hit("マリーゴールド", "あいみょん").matches("マリーゴールド", "あいみょん", null))
     }
+
+    private val artist = "Sachin-Jigar, Arijit Singh & Amitabh Bhattacharya"
+
+    @Test
+    fun `titles annotated differently in brackets still match`() {
+        val apple = CanvasArtwork("u", null, "Chann (From \"Udta Teer\")", artist, null)
+        assertTrue(apple.matches("Chann (Ranjha Jogiya)", "Sachin-Jigar, Arijit Singh, Amitabh Bhattacharya", null))
+    }
+
+    @Test
+    fun `a different song by the same artist still does not`() {
+        val other = CanvasArtwork("u", null, "Sajni (From \"Laapataa Ladies\")", artist, null)
+        assertFalse(other.matches("Chann (Ranjha Jogiya)", "Sachin-Jigar, Arijit Singh, Amitabh Bhattacharya", null))
+    }
 }

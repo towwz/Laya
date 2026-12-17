@@ -17,8 +17,10 @@ internal data class DesktopAudioPipeline(
     val outputIsFloat: Boolean? = null,
     val outputBytesPerSample: Int? = null,
     val deviceName: String? = null,
-    /** WASAPI or Java Sound: which one the sink opened, not which one it was meant to. */
+    /** WASAPI exclusive, WASAPI shared or javax.sound. */
     val outputApi: String? = null,
+    /** Exclusive output with nothing in the chain changing the samples. */
+    val bitPerfect: Boolean = false,
     val bufferBytes: Int = 0,
     val equalizerEnabled: Boolean = false,
     val reverbEnabled: Boolean = false,

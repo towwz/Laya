@@ -42,9 +42,9 @@ buildscript {
  * release tag's alone.
  */
 extra["layaVersionCode"] = 40
-// The fork's builds: the original release they are based on, then the fork's own count (1.9.8.1,
-// 1.9.8.2, ...). Release tags follow it: v1.9.8.1.
-extra["layaVersionName"] = "1.9.8.3"
+// The fork's builds: the original release they are based on, then the fork's own count (1.9.9.1,
+// 1.9.9.2, ...). Release tags follow it: win-v1.9.9.1.
+extra["layaVersionName"] = "1.9.9.1"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
