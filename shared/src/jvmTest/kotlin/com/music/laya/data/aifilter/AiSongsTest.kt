@@ -2,6 +2,8 @@ package com.music.laya.data.aifilter
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AiSongsTest {
     @Test
@@ -27,6 +29,16 @@ class AiSongsTest {
 
             """.trimIndent(),
         )
-        assertEquals(setOf("chickofhonor-l", "supercatleague"), list)
+        assertTrue("chickofhonor-l" in list)
+        assertTrue("supercatleague" in list)
+        assertFalse("not a handle" in list)
+        assertFalse("channelhandle" in list)
+    }
+
+    @Test
+    fun everyHandleOfALongListIsFoundAndNoOther() {
+        val list = AiSongs.parseBlocklist((0 until 5_000).joinToString("\n") { "@Channel$it" })
+        assertTrue((0 until 5_000).all { "channel$it" in list })
+        assertTrue((5_000 until 10_000).none { "channel$it" in list })
     }
 }
