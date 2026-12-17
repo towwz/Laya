@@ -6,7 +6,6 @@ import com.music.laya.data.lyrics.LyricsSource
 import com.music.laya.data.lyrics.withBackgroundVocals
 import com.music.laya.data.model.Song
 import com.music.laya.data.model.durationMillis
-import java.util.concurrent.ConcurrentHashMap
 
 /** A track's lyrics and which provider they came from, by its label. */
 data class DesktopLyrics(val source: String, val lines: List<LyricLine>) {
@@ -24,6 +23,7 @@ data class DesktopLyrics(val source: String, val lines: List<LyricLine>) {
  */
 object DesktopLyricsClient {
     private const val CACHE_TTL_MS = 12L * 60L * 60L * 1_000L
+    private const val MAX_CACHED = 32
 
     /** Keys the settings screen writes and this reads. */
     internal const val KEY_SYNCED_LYRICS = "synced_lyrics"
@@ -50,7 +50,8 @@ object DesktopLyricsClient {
 
     private class Cached(val createdAt: Long, val result: Result<DesktopLyrics>)
 
-    private val cache = ConcurrentHashMap<String, Cached>()
+    /** The last [MAX_CACHED] lookups. Word-timed lyrics are thousands of small objects a song, so all of a day's is too many. */
+    private val cache = lruMap<String, Cached>(MAX_CACHED)
 
     /**
      * The track's lyrics from the configured providers — or, with [only], from that one provider,

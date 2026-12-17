@@ -47,7 +47,8 @@ internal class DesktopTrackAnalyzer(
     /** Analyses kept between runs, so a track measured yesterday is not measured again today. */
     private val store = AnalysisStore { DesktopAnalysisRuntime.analysisHome().toOkioPath() }
 
-    private val results = ConcurrentHashMap<String, TrackAnalysis>()
+    /** The tracks measured or asked about lately; an older one is read back from [store]. */
+    private val results = lruMap<String, TrackAnalysis>(MAX_RESULTS)
     private val running = ConcurrentHashMap.newKeySet<String>()
 
     /** Tracks the analyser could not measure. */
@@ -310,6 +311,8 @@ internal class DesktopTrackAnalyzer(
     }
 
     internal companion object {
+        private const val MAX_RESULTS = 64
+
 
         /** How long a track that failed to be measured waits before it is tried again. */
         const val RETRY_AFTER_MS = 60_000L
