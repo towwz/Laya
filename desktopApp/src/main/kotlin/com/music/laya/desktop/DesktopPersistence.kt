@@ -145,6 +145,13 @@ class DesktopPersistence {
             // Off until the listener turns them on and passes the broker's check.
             if (none { it.kind == DesktopSourceKind.QOBUZ }) add(DesktopSourceConfig("qobuz", DesktopSourceKind.QOBUZ, enabled = false))
             if (none { it.kind == DesktopSourceKind.TIDAL }) add(DesktopSourceConfig("tidal", DesktopSourceKind.TIDAL, enabled = false))
+            // Offered once, off and keyless; a listener who removes it is not given it back.
+            if (!boolean(KEY_MUZO_OFFERED, false)) {
+                if (none { it.id == MUZO_SOURCE_ID }) {
+                    add(DesktopSourceConfig(MUZO_SOURCE_ID, DesktopSourceKind.ADDON, label = "Muzo", baseUrl = MUZO_URL, enabled = false))
+                }
+                saveBoolean(KEY_MUZO_OFFERED, true)
+            }
         }
 
         val nightlyUrl = System.getProperty("laya.nightly.url").orEmpty().trim().trimEnd('/')
@@ -324,6 +331,7 @@ class DesktopPersistence {
         const val KEY_SOURCE_CONFIGS = "source_configs"
         const val BUILD_STREAM_ID = NIGHTLY_SOURCE_ID
         const val NIGHTLY_LABEL = "HiRes-Nightly"
+        private const val KEY_MUZO_OFFERED = "muzo_source_offered"
         const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
         const val MAX_HISTORY = 100
         const val MAX_QUEUE = 200

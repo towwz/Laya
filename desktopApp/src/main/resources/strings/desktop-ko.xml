@@ -408,4 +408,9 @@
     <string name="d_connect_reason_disabled">다른 기기에서 Laya Connect가 꺼져 있습니다.</string>
     <string name="d_connect_reason_unavailable">다른 기기에 연결하지 못했습니다.</string>
     <string name="d_connect_choose_device">다른 기기에서 재생</string>
+    <string name="d_api_key">API 키</string>
+    <string name="d_checking">확인 중…</string>
+    <string name="d_muzo_about">YouTube 곡 자체로 무손실 FLAC을 찾아서 제목 매칭이 필요 없습니다. 본인의 Muzo Data API 키가 필요하며, 무료 키로 하루 약 100곡을 재생할 수 있습니다.</string>
+    <string name="d_muzo_get_key">data.kouzu.in에서 무료 키 받기</string>
+    <string name="d_muzo_key_refused">Muzo가 이 키를 받아들이지 않았습니다.</string>
 </resources>

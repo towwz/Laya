@@ -153,7 +153,11 @@ internal data class DesktopSourceConfig(
         }
 
     val isComplete: Boolean
-        get() = !kind.needsServer || baseUrl.isNotBlank()
+        get() = (!kind.needsServer || baseUrl.isNotBlank()) && (!isMuzo || apiKey.isNotBlank())
+
+    /** The built-in Muzo entry: a keyed addon that is nothing without the listener's own key. */
+    val isMuzo: Boolean
+        get() = id == MUZO_SOURCE_ID
 
     /** Whether this entry exists because the user added it, and so can be removed. */
     val isUserAdded: Boolean
@@ -166,6 +170,15 @@ internal data class DesktopSourceConfig(
 
 /** The build-seeded HiRes-Nightly addon's id. */
 internal const val NIGHTLY_SOURCE_ID = "__build_nightly__"
+
+/**
+ * Muzo Data (data.kouzu.in): FLAC by YouTube video id, one credit per lookup on the listener's
+ * own key. Its answer is the keyed-addon shape — `{ url, format, quality }` for `?id=` — so it is
+ * an addon entry with a fixed address; see [DesktopAddonClient.stream].
+ */
+internal const val MUZO_SOURCE_ID = "muzo"
+internal const val MUZO_URL = "https://data.kouzu.in/api/v1/stream/lossless"
+internal const val MUZO_KEY_PAGE = "https://data.kouzu.in/console"
 
 /**
  * The walk order. Until the listener arranges the list it is by kind rank, and within a rank by the

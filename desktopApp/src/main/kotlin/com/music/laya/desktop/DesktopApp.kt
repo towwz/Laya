@@ -284,6 +284,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -8422,7 +8423,12 @@ private fun DesktopSettingsScreen(
                             onToggle = if (config.kind == DesktopSourceKind.YOUTUBE) {
                                 null
                             } else {
-                                {
+                                toggle@{
+                                    // Nothing to turn on until there is a key to ask with.
+                                    if (it && config.isMuzo && !config.isComplete) {
+                                        editingSource = config
+                                        return@toggle
+                                    }
                                     onSourceEnabledChange(config, it)
                                     if (config.kind == DesktopSourceKind.TIDAL || config.kind == DesktopSourceKind.QOBUZ) {
                                         if (it) verifyLossless(config) else DesktopLossless.provider(config.kind).session.forget()
@@ -8719,6 +8725,11 @@ private fun DesktopSourceEditorDialog(
     val scope = rememberCoroutineScope()
     val candidate = config.copy(label = label.trim(), baseUrl = baseUrl.trim(), userAgent = userAgent.trim())
 
+    if (config.isMuzo) {
+        DesktopMuzoKeyDialog(config, onDismiss, onSave, onRemove)
+        return
+    }
+
     /** Works out what is actually on the end of the URL before storing it. */
     fun identify(thenSave: Boolean) {
         if (candidate.baseUrl.isBlank() || checking) return
@@ -8853,6 +8864,87 @@ private fun DesktopSourceEditorDialog(
                 ) {
                     Text(DesktopStrings["save", "Save"])
                 }
+            }
+        },
+    )
+}
+
+/** Muzo has a fixed address; all it asks for is the listener's own key, checked before it is kept. */
+@Composable
+private fun DesktopMuzoKeyDialog(
+    config: DesktopSourceConfig,
+    onDismiss: () -> Unit,
+    onSave: (DesktopSourceConfig) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var key by remember(config.id) { mutableStateOf(config.apiKey) }
+    var checking by remember(config.id) { mutableStateOf(false) }
+    var message by remember(config.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun save() {
+        val candidate = config.copy(apiKey = key.trim(), baseUrl = MUZO_URL)
+        if (candidate.apiKey.isBlank()) {
+            // No key: kept, but off — there is nothing it could answer.
+            onSave(candidate.copy(enabled = false))
+            return
+        }
+        checking = true
+        message = null
+        scope.launch {
+            val outcome = DesktopAddonSource.health(candidate)
+            checking = false
+            outcome.fold(
+                onSuccess = { onSave(candidate.copy(enabled = true)) },
+                onFailure = {
+                    message = DesktopStrings["d_muzo_key_refused", "Muzo did not accept that key."] +
+                        (it.message?.let { reason -> " ($reason)" } ?: "")
+                },
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(config.displayName) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    DesktopStrings[
+                        "d_muzo_about",
+                        "Lossless FLAC looked up by the YouTube track itself, so there is no title matching. " +
+                            "It needs your own Muzo Data API key: a free key covers about 100 tracks a day.",
+                    ],
+                    color = DesktopSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = {
+                        key = it
+                        message = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(DesktopStrings["d_api_key", "API key"]) },
+                    placeholder = { Text("muzo_live_…") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+                TextButton(onClick = { DesktopExternalLinks.open(MUZO_KEY_PAGE) }) {
+                    Text(DesktopStrings["d_muzo_get_key", "Get a free key at data.kouzu.in"])
+                }
+                message?.let { Text(it, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onRemove) { Text(DesktopStrings["remove", "Remove"]) }
+                TextButton(onClick = onDismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = ::save, enabled = !checking) {
+                Text(if (checking) DesktopStrings["d_checking", "Checking…"] else DesktopStrings["save", "Save"])
             }
         },
     )
