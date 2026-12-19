@@ -23,6 +23,12 @@ class DesktopMuzoSourceTest {
     }
 
     @Test
+    fun `Muzo is built in, so it cannot be removed`() {
+        assertFalse(muzo.isUserAdded)
+        assertTrue(muzo.isReorderable)
+    }
+
+    @Test
     fun `Muzo is tried before Tidal and Qobuz by default`() {
         val order = listOf(
             DesktopSourceConfig("youtube", DesktopSourceKind.YOUTUBE),

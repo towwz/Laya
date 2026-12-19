@@ -161,11 +161,14 @@ internal data class DesktopSourceConfig(
 
     /** Whether this entry exists because the user added it, and so can be removed. */
     val isUserAdded: Boolean
-        get() = kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE
+        get() = (kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE) && !isMuzo
 
-    /** User-added and reorderable: the build-seeded Nightly addon has a fixed place. */
+    /**
+     * Placed with the user's own addons: those, and Muzo, which is built in (not removable) but asked
+     * first by default. The build-seeded Nightly addon has a fixed place.
+     */
     val isReorderable: Boolean
-        get() = isUserAdded && id != NIGHTLY_SOURCE_ID
+        get() = (isUserAdded || isMuzo) && id != NIGHTLY_SOURCE_ID
 }
 
 /** The build-seeded HiRes-Nightly addon's id. */
@@ -196,7 +199,9 @@ private fun List<DesktopSourceConfig>.inDefaultOrder(): List<DesktopSourceConfig
     val nightly = firstOrNull { it.id == NIGHTLY_SOURCE_ID }
     val lossless = filter { it.kind == DesktopSourceKind.QOBUZ || it.kind == DesktopSourceKind.TIDAL }
         .sortedBy { it.kind != DesktopSourceKind.QOBUZ }
-    val rest = filter { !it.isUserAdded && it.kind != DesktopSourceKind.QOBUZ && it.kind != DesktopSourceKind.TIDAL }
+    val rest = filter {
+        !it.isUserAdded && !it.isMuzo && it.kind != DesktopSourceKind.QOBUZ && it.kind != DesktopSourceKind.TIDAL
+    }
         .sortedBy { it.kind.rank }
     return userAddons + lossless + listOfNotNull(nightly) + rest
 }

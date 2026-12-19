@@ -2195,7 +2195,7 @@ fun LayaDesktopApp() {
         playbackEngine.setSpatialAudio(spatialAudio)
         playbackEngine.setSkipSilence(skipSilence && !partyState.inParty)
         playbackEngine.setOutputPrecision(outputPrecision)
-        playbackEngine.setExclusiveOutput(exclusiveOutput && DesktopPlatform.isMac)
+        playbackEngine.setExclusiveOutput(exclusiveOutput && (DesktopPlatform.isWindows || DesktopPlatform.isMac))
     }
     // Not while listening together, exactly as on the phone: a blend starts the next track early,
     // by a length this computer decides from its own copy of the audio, so every member would begin
@@ -8355,8 +8355,19 @@ private fun DesktopSettingsScreen(
                         )
                     }
                     }
-                    // This fork leaves out the original's WASAPI exclusive mode: Windows plays shared only.
-                    if (DesktopPlatform.isMac) {
+                    if (DesktopPlatform.isWindows) {
+                        SettingsToggle(
+                            DesktopStrings["d_exclusive_output", "Exclusive mode (bit-perfect)"],
+                            DesktopStrings[
+                                "d_exclusive_output_subtitle",
+                                "Bypasses the Windows mixer so your DAC plays each track at its own sample rate. " +
+                                    "Other apps go silent while Laya holds the device, and the Windows volume " +
+                                    "slider has no effect.",
+                            ],
+                            exclusiveOutput,
+                            onExclusiveOutputChange,
+                        )
+                    } else if (DesktopPlatform.isMac) {
                         SettingsToggle(
                             DesktopStrings["d_match_sample_rate", "Match sample rate (bit-perfect)"],
                             DesktopStrings[
@@ -8726,7 +8737,7 @@ private fun DesktopSourceEditorDialog(
     val candidate = config.copy(label = label.trim(), baseUrl = baseUrl.trim(), userAgent = userAgent.trim())
 
     if (config.isMuzo) {
-        DesktopMuzoKeyDialog(config, onDismiss, onSave, onRemove)
+        DesktopMuzoKeyDialog(config, onDismiss, onSave)
         return
     }
 
@@ -8875,7 +8886,6 @@ private fun DesktopMuzoKeyDialog(
     config: DesktopSourceConfig,
     onDismiss: () -> Unit,
     onSave: (DesktopSourceConfig) -> Unit,
-    onRemove: () -> Unit,
 ) {
     var key by remember(config.id) { mutableStateOf(config.apiKey) }
     var checking by remember(config.id) { mutableStateOf(false) }
@@ -8937,10 +8947,8 @@ private fun DesktopMuzoKeyDialog(
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onRemove) { Text(DesktopStrings["remove", "Remove"]) }
-                TextButton(onClick = onDismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
-            }
+            // Built in, like Qobuz and Tidal: switched off rather than removed.
+            TextButton(onClick = onDismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
         },
         confirmButton = {
             TextButton(onClick = ::save, enabled = !checking) {
