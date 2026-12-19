@@ -349,6 +349,8 @@ val buildWindowNative by tasks.registering {
     inputs.dir(cmakeSource)
     // Music recognition's notification (laya_notify.dll) builds in the same CMake project.
     inputs.dir(project.file("native/notify"))
+    // So are the taskbar thumbnail buttons (laya_taskbar.dll).
+    inputs.dir(project.file("native/taskbar"))
     inputs.property("target", targetOs)
     outputs.dir(outputDir)
     onlyIf {

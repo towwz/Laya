@@ -2126,6 +2126,16 @@ fun LayaDesktopApp() {
         )
         onDispose { DesktopWindowsMedia.stop() }
     }
+    // Previous / Play-Pause / Next under the taskbar preview (Windows); see DesktopTaskbarButtons.
+    DisposableEffect(playbackEngine) {
+        val taskbar = DesktopTaskbarButtons.Controller(
+            onPrevious = ::playPrevious,
+            onPlayPause = ::togglePlayPauseFromUser,
+            onNext = ::playNext,
+        )
+        DesktopTaskbarButtons.bind(taskbar)
+        onDispose { DesktopTaskbarButtons.unbind(taskbar) }
+    }
 
     // In a party every device runs on the party's clock: no speed change, no skipped silences
     // (the listener's settings stay saved and come back on leaving).
@@ -2613,6 +2623,9 @@ fun LayaDesktopApp() {
     val systemArt by DesktopSystemArt.changes.collectAsState()
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, systemArt) {
         DesktopWindowsMedia.publish(playback)
+    }
+    LaunchedEffect(playback.isPlaying, playback.song != null) {
+        DesktopTaskbarButtons.publish(playback.isPlaying, playback.song != null)
     }
     LaunchedEffect(systemArt) { mprisController.refreshArt() }
     // Refetched on opening the page rather than cached for the session: the

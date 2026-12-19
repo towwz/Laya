@@ -186,8 +186,9 @@ private fun desktopMain() = application {
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }
-            // The window is on screen with its handle now: the memory handed back while it is minimized
-            // or in the tray.
+            // The window is on screen with its handle now: the taskbar preview's buttons, and the memory
+            // handed back while it is minimized or in the tray.
+            if (DesktopPlatform.isWindows) DesktopTaskbarButtons.attach(composeWindow)
             DesktopBackgroundMemory.install(composeWindow)
         }
         val actions = remember {
