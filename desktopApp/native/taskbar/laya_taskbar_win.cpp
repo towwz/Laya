@@ -41,6 +41,11 @@ constexpr UINT WM_LAYA_THUMB_ADD = WM_APP + 0x51;
 constexpr UINT WM_LAYA_THUMB_UPDATE = WM_APP + 0x52;
 
 JavaVM* g_vm = nullptr;
+// Resolved once in nativeInstall, on an app thread. A press arrives on AWT's toolkit thread,
+// whose only Java frame is a JDK class, so FindClass there searches the boot loader and never
+// finds DesktopTaskbarButtons.
+jclass g_buttons_class = nullptr;
+jmethodID g_on_button = nullptr;
 HWND g_window = nullptr;
 WNDPROC g_original_proc = nullptr;
 UINT g_taskbar_created = 0;
@@ -187,11 +192,8 @@ void notify_button(int button) {
         if (vm->AttachCurrentThreadAsDaemon(reinterpret_cast<void**>(&env), nullptr) != JNI_OK) return;
         attached = true;
     }
-    jclass type = env->FindClass("com/music/laya/desktop/DesktopTaskbarButtons");
-    if (type != nullptr) {
-        jmethodID method = env->GetStaticMethodID(type, "onButton", "(I)V");
-        if (method != nullptr) env->CallStaticVoidMethod(type, method, static_cast<jint>(button));
-        env->DeleteLocalRef(type);
+    if (g_buttons_class != nullptr && g_on_button != nullptr) {
+        env->CallStaticVoidMethod(g_buttons_class, g_on_button, static_cast<jint>(button));
     }
     if (env->ExceptionCheck()) env->ExceptionClear();
     if (attached) vm->DetachCurrentThread();
@@ -282,11 +284,21 @@ Java_com_music_laya_desktop_DesktopTaskbarButtons_nativeIconSize(JNIEnv*, jclass
  */
 JNIEXPORT jboolean JNICALL
 Java_com_music_laya_desktop_DesktopTaskbarButtons_nativeInstall(
-    JNIEnv* env, jclass, jlong handle, jint size,
+    JNIEnv* env, jclass type, jlong handle, jint size,
     jintArray previous, jintArray play, jintArray pause, jintArray next,
     jstring tip_previous, jstring tip_play, jstring tip_pause, jstring tip_next) {
     HWND window = reinterpret_cast<HWND>(handle);
     if (window == nullptr || !IsWindow(window) || size <= 0 || size > 256) return JNI_FALSE;
+
+    if (g_buttons_class == nullptr) {
+        jmethodID method = env->GetStaticMethodID(type, "onButton", "(I)V");
+        if (method == nullptr) {
+            env->ExceptionClear();
+            return JNI_FALSE;
+        }
+        g_on_button = method;
+        g_buttons_class = static_cast<jclass>(env->NewGlobalRef(type));
+    }
 
     g_tip_previous = to_wide(env, tip_previous);
     g_tip_play = to_wide(env, tip_play);
