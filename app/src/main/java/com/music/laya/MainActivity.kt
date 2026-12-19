@@ -466,6 +466,8 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    // Laya Connect's pairing prompt and device picker, over whatever is showing.
+                    com.music.laya.connect.AndroidConnectOverlay()
                     // Over the app rather than in its place, so nothing in it is torn down
                     // and it is all still there on the way back out of the window.
                     val inPictureInPicture by com.music.laya.ui.player.VideoPictureInPicture.active

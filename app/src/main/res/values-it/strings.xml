@@ -1424,4 +1424,34 @@
     <string name="tile_playback">Riproduci o metti in pausa</string>
     <string name="tile_playing">In riproduzione</string>
     <string name="tile_paused">In pausa</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Passa la riproduzione tra questo telefono e Laya sul computer. I dispositivi sulla stessa rete Wi-Fi possono trovare questo telefono; l\'abbinamento richiede la tua approvazione qui.</string>
+    <string name="connect_turn_on">Attiva Laya Connect</string>
+    <string name="connect_choose_device">Riproduci su un altro dispositivo</string>
+    <string name="connect_this_device">Questo telefono</string>
+    <string name="connect_playing_here">In riproduzione qui</string>
+    <string name="connect_bring_here">Tocca per portare qui la riproduzione da %1$s</string>
+    <string name="connect_start_failed">Impossibile avviare Laya Connect su questa rete.</string>
+    <string name="connect_searching">Ricerca di Laya su questa rete…</string>
+    <string name="connect_offline">Non su questa rete</string>
+    <string name="connect_paused">In pausa · %1$s</string>
+    <string name="connect_tap_to_play">Tocca per riprodurre lì</string>
+    <string name="connect_tap_to_pair">Tocca per abbinare</string>
+    <string name="connect_forget">Dimentica</string>
+    <string name="connect_pair_incoming">%1$s vuole connettersi</string>
+    <string name="connect_pair_outgoing">Abbinamento con %1$s</string>
+    <string name="connect_pair_incoming_hint">Verifica che l\'altro dispositivo mostri lo stesso codice, poi accetta.</string>
+    <string name="connect_pair_outgoing_hint">Verifica che %1$s mostri lo stesso codice e accetta lì.</string>
+    <string name="connect_accept">Accetta</string>
+    <string name="connect_decline">Rifiuta</string>
+    <string name="connect_moved_to">In riproduzione su %1$s</string>
+    <string name="connect_moved_here">Spostato da %1$s</string>
+    <string name="connect_reason_busy">L\'altro dispositivo è occupato con un altro trasferimento.</string>
+    <string name="connect_reason_declined">L\'abbinamento è stato rifiutato.</string>
+    <string name="connect_reason_timeout">L\'altro dispositivo non ha risposto in tempo.</string>
+    <string name="connect_reason_nothing">Nessuna riproduzione in corso.</string>
+    <string name="connect_reason_local">I file di questo dispositivo non possono essere riprodotti altrove.</string>
+    <string name="connect_reason_party">Non disponibile durante l\'ascolto insieme.</string>
+    <string name="connect_reason_version">Aggiorna Laya su entrambi i dispositivi.</string>
+    <string name="connect_reason_unavailable">Impossibile raggiungere l\'altro dispositivo.</string>
 </resources>

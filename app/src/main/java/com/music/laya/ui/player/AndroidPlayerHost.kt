@@ -214,6 +214,29 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             .stateIn(scope, SharingStarted.Eagerly, CastUi())
     }
 
+    override val connectOutput: StateFlow<com.music.laya.ui.player.ConnectOutputUi> by lazy {
+        kotlinx.coroutines.flow.combine(
+            com.music.laya.connect.AndroidConnect.enabled,
+            com.music.laya.connect.AndroidConnect.state,
+        ) { enabled, state ->
+            val remote = state.remotePlaying
+            com.music.laya.ui.player.ConnectOutputUi(
+                available = true,
+                title = app.getString(com.music.laya.R.string.connect_title),
+                subtitle = when {
+                    remote != null -> app.getString(com.music.laya.R.string.connect_moved_to, remote.name)
+                    !enabled -> app.getString(com.music.laya.R.string.connect_turn_on)
+                    else -> app.getString(com.music.laya.R.string.connect_choose_device)
+                },
+                active = remote != null,
+            )
+        }.stateIn(scope, SharingStarted.Eagerly, com.music.laya.ui.player.ConnectOutputUi())
+    }
+
+    override fun openConnectPicker() {
+        com.music.laya.connect.AndroidConnect.pickerOpen.value = true
+    }
+
     @Composable
     override fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit) =
         com.music.laya.ui.components.CastDialog(hazeState = hazeState, onDismiss = onDismiss)

@@ -1253,4 +1253,34 @@
     <string name="tile_playback">চালান বা থামান</string>
     <string name="tile_playing">চলছে</string>
     <string name="tile_paused">থামানো</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">এই ফোন এবং আপনার কম্পিউটারের Laya-র মধ্যে প্লেব্যাক হস্তান্তর করুন। একই Wi-Fi নেটওয়ার্কের ডিভাইস এই ফোন খুঁজে পেতে পারে; পেয়ারিং-এর জন্য এখানে আপনার অনুমোদন লাগবে।</string>
+    <string name="connect_turn_on">Laya Connect চালু করুন</string>
+    <string name="connect_choose_device">অন্য ডিভাইসে চালান</string>
+    <string name="connect_this_device">এই ফোন</string>
+    <string name="connect_playing_here">এখানে চলছে</string>
+    <string name="connect_bring_here">%1$s থেকে প্লেব্যাক এখানে আনতে ট্যাপ করুন</string>
+    <string name="connect_start_failed">এই নেটওয়ার্কে Laya Connect চালু করা যায়নি।</string>
+    <string name="connect_searching">এই নেটওয়ার্কে Laya খোঁজা হচ্ছে…</string>
+    <string name="connect_offline">এই নেটওয়ার্কে নেই</string>
+    <string name="connect_paused">বিরতি · %1$s</string>
+    <string name="connect_tap_to_play">সেখানে চালাতে ট্যাপ করুন</string>
+    <string name="connect_tap_to_pair">পেয়ার করতে ট্যাপ করুন</string>
+    <string name="connect_forget">ভুলে যান</string>
+    <string name="connect_pair_incoming">%1$s সংযোগ করতে চায়</string>
+    <string name="connect_pair_outgoing">%1$s-এর সাথে পেয়ার করা হচ্ছে</string>
+    <string name="connect_pair_incoming_hint">অন্য ডিভাইসে একই কোড দেখাচ্ছে কিনা দেখে নিন, তারপর গ্রহণ করুন।</string>
+    <string name="connect_pair_outgoing_hint">%1$s-এ একই কোড দেখাচ্ছে কিনা দেখে সেখানে গ্রহণ করুন।</string>
+    <string name="connect_accept">গ্রহণ করুন</string>
+    <string name="connect_decline">প্রত্যাখ্যান করুন</string>
+    <string name="connect_moved_to">%1$s-এ চলছে</string>
+    <string name="connect_moved_here">%1$s থেকে আনা হয়েছে</string>
+    <string name="connect_reason_busy">অন্য ডিভাইসটি আরেকটি হস্তান্তরে ব্যস্ত।</string>
+    <string name="connect_reason_declined">পেয়ারিং প্রত্যাখ্যান করা হয়েছে।</string>
+    <string name="connect_reason_timeout">অন্য ডিভাইসটি সময়মতো সাড়া দেয়নি।</string>
+    <string name="connect_reason_nothing">কিছুই চলছে না।</string>
+    <string name="connect_reason_local">এই ডিভাইসের ফাইল অন্য কোথাও চালানো যায় না।</string>
+    <string name="connect_reason_party">একসাথে শোনার সময় উপলব্ধ নয়।</string>
+    <string name="connect_reason_version">দুটি ডিভাইসেই Laya আপডেট করুন।</string>
+    <string name="connect_reason_unavailable">অন্য ডিভাইসে পৌঁছানো যায়নি।</string>
 </resources>

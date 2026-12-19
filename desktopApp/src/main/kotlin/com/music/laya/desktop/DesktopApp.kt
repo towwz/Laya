@@ -2019,6 +2019,28 @@ fun LayaDesktopApp() {
         playbackEngine.pause()
         partySync.onLocalIntent()
     }
+    // Laya Connect's one hook here: the window's player, driven through the window's own paths.
+    DisposableEffect(playbackEngine) {
+        val connectPlayer = DesktopConnectPlayer(
+            engine = playbackEngine,
+            queue = { liveQueue.songs to liveQueue.index },
+            load = { songs, index, startAtMs ->
+                liveQueue = DesktopQueue.startingAt(songs, index)
+                preShuffleOrder = emptyList()
+                liveQueue.current?.let { song ->
+                    selectedSong = song
+                    saveQueue()
+                    playbackEngine.load(song, playWhenReady = true, startAtMs = startAtMs)
+                }
+            },
+            play = { playFromUser() },
+            pause = { pauseFromUser() },
+            next = { playNext() },
+            previous = { playPrevious() },
+        )
+        DesktopConnect.attach(connectPlayer)
+        onDispose { DesktopConnect.detach(connectPlayer) }
+    }
     // The queue comes back from the last run; so does the track it was on, loaded paused so the
     // player shows it and play picks up from there.
     LaunchedEffect(playbackEngine) {
@@ -4673,6 +4695,7 @@ fun LayaDesktopApp() {
                     if (overlays.audioOutput) {
                         DesktopAudioOutputDialog(onDismiss = { overlays.audioOutput = false })
                     }
+                    DesktopConnectOverlay()
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -8160,6 +8183,13 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["listen_together", "Listen together"],
                         DesktopStrings["listen_together_create_subtitle", "Start a party and share the code."],
                     ) { onOpenListenTogether() }
+                    val connectEnabled by DesktopConnect.enabled.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_connect", "Laya Connect"],
+                        DesktopConnect.settingSubtitle(),
+                        connectEnabled,
+                        DesktopConnect::setEnabled,
+                    )
                 }
             }
             if (section == DesktopSettingsSection.AUDIO_OUTPUT) item {

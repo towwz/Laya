@@ -1522,4 +1522,34 @@
     <string name="tile_playback">Odtwórz lub wstrzymaj</string>
     <string name="tile_playing">Odtwarzanie</string>
     <string name="tile_paused">Wstrzymano</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Przekazuj odtwarzanie między tym telefonem a Laya na komputerze. Urządzenia w tej samej sieci Wi-Fi mogą znaleźć ten telefon; parowanie wymaga Twojej zgody tutaj.</string>
+    <string name="connect_turn_on">Włącz Laya Connect</string>
+    <string name="connect_choose_device">Odtwarzaj na innym urządzeniu</string>
+    <string name="connect_this_device">Ten telefon</string>
+    <string name="connect_playing_here">Odtwarzane tutaj</string>
+    <string name="connect_bring_here">Dotknij, aby przenieść tu odtwarzanie z %1$s</string>
+    <string name="connect_start_failed">Nie udało się uruchomić Laya Connect w tej sieci.</string>
+    <string name="connect_searching">Szukanie Laya w tej sieci…</string>
+    <string name="connect_offline">Poza tą siecią</string>
+    <string name="connect_paused">Wstrzymano · %1$s</string>
+    <string name="connect_tap_to_play">Dotknij, aby odtwarzać tam</string>
+    <string name="connect_tap_to_pair">Dotknij, aby sparować</string>
+    <string name="connect_forget">Zapomnij</string>
+    <string name="connect_pair_incoming">%1$s chce się połączyć</string>
+    <string name="connect_pair_outgoing">Parowanie z %1$s</string>
+    <string name="connect_pair_incoming_hint">Sprawdź, czy drugie urządzenie pokazuje ten sam kod, i zaakceptuj.</string>
+    <string name="connect_pair_outgoing_hint">Sprawdź, czy %1$s pokazuje ten sam kod, i zaakceptuj tam.</string>
+    <string name="connect_accept">Akceptuj</string>
+    <string name="connect_decline">Odrzuć</string>
+    <string name="connect_moved_to">Odtwarzane na %1$s</string>
+    <string name="connect_moved_here">Przeniesiono z %1$s</string>
+    <string name="connect_reason_busy">Drugie urządzenie jest zajęte innym przekazaniem.</string>
+    <string name="connect_reason_declined">Parowanie zostało odrzucone.</string>
+    <string name="connect_reason_timeout">Drugie urządzenie nie odpowiedziało na czas.</string>
+    <string name="connect_reason_nothing">Nic nie jest odtwarzane.</string>
+    <string name="connect_reason_local">Plików z tego urządzenia nie można odtworzyć gdzie indziej.</string>
+    <string name="connect_reason_party">Niedostępne podczas wspólnego słuchania.</string>
+    <string name="connect_reason_version">Zaktualizuj Laya na obu urządzeniach.</string>
+    <string name="connect_reason_unavailable">Nie udało się połączyć z drugim urządzeniem.</string>
 </resources>

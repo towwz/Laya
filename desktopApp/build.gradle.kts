@@ -148,6 +148,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("org.slf4j:slf4j-nop:2.0.16")
+    // Laya Connect finds the phone over mDNS/DNS-SD. Apache-2.0, which GPL-3.0 can include.
+    implementation("org.jmdns:jmdns:3.6.5")
 
     // Browsers keep their cookies in SQLite, and importing a session from one is how this app signs
     // in — see DesktopBrowserCookies.

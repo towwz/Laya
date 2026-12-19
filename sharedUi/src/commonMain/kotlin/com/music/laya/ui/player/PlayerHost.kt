@@ -165,6 +165,14 @@ interface PlayerHost {
     /** Make the watch the speaker. */
     fun selectWatchOutput() = Unit
 
+    /**
+     * Laya Connect: other Laya devices on the network to hand the music to. The platform draws
+     * its own picker, over everything, when [openConnectPicker] is called. See `docs/CONNECT.md`.
+     */
+    val connectOutput: StateFlow<ConnectOutputUi> get() = NoConnect
+
+    fun openConnectPicker() = Unit
+
     /** The device picker the output drawer's Cast row opens, in the pipeline dialog's card. */
     @Composable
     fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit) = Unit
@@ -225,6 +233,18 @@ internal fun MusicVideoSurface(
 ) = PlayerPlatform.host.MusicVideo(videoId, scale, onRenderedChanged, modifier)
 
 private val NoWatch = MutableStateFlow(WatchOutputUi())
+
+private val NoConnect = MutableStateFlow(ConnectOutputUi())
+
+/** The output drawer's Laya Connect row, already worded by the platform. */
+data class ConnectOutputUi(
+    /** Connect exists on this platform. False hides the row. */
+    val available: Boolean = false,
+    val title: String = "",
+    val subtitle: String = "",
+    /** The music is playing on another device. */
+    val active: Boolean = false,
+)
 
 private val NoBitPerfect = MutableStateFlow(false)
 

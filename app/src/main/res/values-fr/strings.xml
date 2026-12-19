@@ -1486,4 +1486,34 @@
     <string name="tile_playback">Lecture ou pause</string>
     <string name="tile_playing">En lecture</string>
     <string name="tile_paused">En pause</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Passez la lecture entre ce téléphone et Laya sur votre ordinateur. Les appareils du même réseau Wi-Fi peuvent trouver ce téléphone ; l\'association doit être approuvée ici.</string>
+    <string name="connect_turn_on">Activer Laya Connect</string>
+    <string name="connect_choose_device">Lire sur un autre appareil</string>
+    <string name="connect_this_device">Ce téléphone</string>
+    <string name="connect_playing_here">Lecture ici</string>
+    <string name="connect_bring_here">Appuyez pour reprendre ici la lecture de %1$s</string>
+    <string name="connect_start_failed">Laya Connect n\'a pas pu démarrer sur ce réseau.</string>
+    <string name="connect_searching">Recherche de Laya sur ce réseau…</string>
+    <string name="connect_offline">Pas sur ce réseau</string>
+    <string name="connect_paused">En pause · %1$s</string>
+    <string name="connect_tap_to_play">Appuyez pour lire là-bas</string>
+    <string name="connect_tap_to_pair">Appuyez pour associer</string>
+    <string name="connect_forget">Oublier</string>
+    <string name="connect_pair_incoming">%1$s veut se connecter</string>
+    <string name="connect_pair_outgoing">Association avec %1$s</string>
+    <string name="connect_pair_incoming_hint">Vérifiez que l\'autre appareil affiche le même code, puis acceptez.</string>
+    <string name="connect_pair_outgoing_hint">Vérifiez que %1$s affiche le même code et acceptez sur cet appareil.</string>
+    <string name="connect_accept">Accepter</string>
+    <string name="connect_decline">Refuser</string>
+    <string name="connect_moved_to">Lecture sur %1$s</string>
+    <string name="connect_moved_here">Repris depuis %1$s</string>
+    <string name="connect_reason_busy">L\'autre appareil est occupé par un autre transfert.</string>
+    <string name="connect_reason_declined">L\'association a été refusée.</string>
+    <string name="connect_reason_timeout">L\'autre appareil n\'a pas répondu à temps.</string>
+    <string name="connect_reason_nothing">Aucune lecture en cours.</string>
+    <string name="connect_reason_local">Les fichiers de cet appareil ne peuvent pas être lus ailleurs.</string>
+    <string name="connect_reason_party">Indisponible pendant l\'écoute à plusieurs.</string>
+    <string name="connect_reason_version">Mettez Laya à jour sur les deux appareils.</string>
+    <string name="connect_reason_unavailable">Impossible de joindre l\'autre appareil.</string>
 </resources>

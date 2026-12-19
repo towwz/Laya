@@ -13,6 +13,8 @@
     </queries>
     <!-- Tells Wi-Fi from mobile data, so the matching quality ceiling applies. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Laya Connect (off by default): Android 17 asks before an app reaches devices on the LAN. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Bit-perfect output: setting Android 14's preferred mixer attributes

@@ -197,6 +197,7 @@ object AndroidSettingsHost : SettingsHost {
     override val appIconRow: (@Composable () -> Unit) = { AppIconPicker() }
     override val lockScreenRow: (@Composable () -> Unit) = { LockScreenPlayerRow() }
     override val supportedLinksRow: (@Composable () -> Unit) = { SupportedLinksRow() }
+    override val connectRow: (@Composable () -> Unit) = { com.music.laya.connect.ConnectSettingsRow() }
 
     @Composable
     override fun versionName(): String {

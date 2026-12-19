@@ -1463,4 +1463,34 @@
     <string name="tile_playback">再生または一時停止</string>
     <string name="tile_playing">再生中</string>
     <string name="tile_paused">一時停止中</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">このスマートフォンとパソコンの Laya の間で再生を引き継ぎます。同じ Wi-Fi ネットワークのデバイスからこのスマートフォンが見えます。ペアリングにはこちらでの承認が必要です。</string>
+    <string name="connect_turn_on">Laya Connect をオンにする</string>
+    <string name="connect_choose_device">別のデバイスで再生</string>
+    <string name="connect_this_device">このスマートフォン</string>
+    <string name="connect_playing_here">ここで再生中</string>
+    <string name="connect_bring_here">タップして %1$s の再生をここに移す</string>
+    <string name="connect_start_failed">このネットワークで Laya Connect を開始できませんでした。</string>
+    <string name="connect_searching">このネットワークで Laya を探しています…</string>
+    <string name="connect_offline">このネットワークにありません</string>
+    <string name="connect_paused">一時停止中 · %1$s</string>
+    <string name="connect_tap_to_play">タップしてそちらで再生</string>
+    <string name="connect_tap_to_pair">タップしてペアリング</string>
+    <string name="connect_forget">削除</string>
+    <string name="connect_pair_incoming">%1$s が接続を求めています</string>
+    <string name="connect_pair_outgoing">%1$s とペアリング中</string>
+    <string name="connect_pair_incoming_hint">もう一方のデバイスに同じコードが表示されていることを確認して承認してください。</string>
+    <string name="connect_pair_outgoing_hint">%1$s に同じコードが表示されていることを確認し、そちらで承認してください。</string>
+    <string name="connect_accept">承認</string>
+    <string name="connect_decline">拒否</string>
+    <string name="connect_moved_to">%1$s で再生中</string>
+    <string name="connect_moved_here">%1$s から移しました</string>
+    <string name="connect_reason_busy">もう一方のデバイスは別の引き継ぎ中です。</string>
+    <string name="connect_reason_declined">ペアリングが拒否されました。</string>
+    <string name="connect_reason_timeout">もう一方のデバイスが時間内に応答しませんでした。</string>
+    <string name="connect_reason_nothing">再生中の曲はありません。</string>
+    <string name="connect_reason_local">このデバイスのファイルは他の場所では再生できません。</string>
+    <string name="connect_reason_party">一緒に聴く中は使用できません。</string>
+    <string name="connect_reason_version">両方のデバイスで Laya を更新してください。</string>
+    <string name="connect_reason_unavailable">もう一方のデバイスに接続できませんでした。</string>
 </resources>

@@ -1468,4 +1468,34 @@
     <string name="tile_playback">เล่นหรือหยุดชั่วคราว</string>
     <string name="tile_playing">กำลังเล่น</string>
     <string name="tile_paused">หยุดชั่วคราว</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">ส่งต่อการเล่นระหว่างโทรศัพท์เครื่องนี้กับ Laya บนคอมพิวเตอร์ อุปกรณ์ในเครือข่าย Wi-Fi เดียวกันจะพบโทรศัพท์เครื่องนี้ได้ และการจับคู่ต้องได้รับการอนุมัติที่นี่</string>
+    <string name="connect_turn_on">เปิด Laya Connect</string>
+    <string name="connect_choose_device">เล่นบนอุปกรณ์อื่น</string>
+    <string name="connect_this_device">โทรศัพท์เครื่องนี้</string>
+    <string name="connect_playing_here">กำลังเล่นที่นี่</string>
+    <string name="connect_bring_here">แตะเพื่อย้ายการเล่นจาก %1$s มาที่นี่</string>
+    <string name="connect_start_failed">ไม่สามารถเริ่ม Laya Connect บนเครือข่ายนี้</string>
+    <string name="connect_searching">กำลังค้นหา Laya บนเครือข่ายนี้…</string>
+    <string name="connect_offline">ไม่ได้อยู่ในเครือข่ายนี้</string>
+    <string name="connect_paused">หยุดชั่วคราว · %1$s</string>
+    <string name="connect_tap_to_play">แตะเพื่อเล่นที่นั่น</string>
+    <string name="connect_tap_to_pair">แตะเพื่อจับคู่</string>
+    <string name="connect_forget">ลืมอุปกรณ์</string>
+    <string name="connect_pair_incoming">%1$s ต้องการเชื่อมต่อ</string>
+    <string name="connect_pair_outgoing">กำลังจับคู่กับ %1$s</string>
+    <string name="connect_pair_incoming_hint">ตรวจสอบว่าอุปกรณ์อีกเครื่องแสดงรหัสเดียวกัน แล้วยอมรับ</string>
+    <string name="connect_pair_outgoing_hint">ตรวจสอบว่า %1$s แสดงรหัสเดียวกัน แล้วยอมรับที่เครื่องนั้น</string>
+    <string name="connect_accept">ยอมรับ</string>
+    <string name="connect_decline">ปฏิเสธ</string>
+    <string name="connect_moved_to">กำลังเล่นบน %1$s</string>
+    <string name="connect_moved_here">ย้ายมาจาก %1$s</string>
+    <string name="connect_reason_busy">อุปกรณ์อีกเครื่องกำลังส่งต่อการเล่นอื่นอยู่</string>
+    <string name="connect_reason_declined">การจับคู่ถูกปฏิเสธ</string>
+    <string name="connect_reason_timeout">อุปกรณ์อีกเครื่องไม่ตอบกลับทันเวลา</string>
+    <string name="connect_reason_nothing">ไม่มีเพลงที่กำลังเล่น</string>
+    <string name="connect_reason_local">ไฟล์ในอุปกรณ์นี้เล่นที่อื่นไม่ได้</string>
+    <string name="connect_reason_party">ใช้ไม่ได้ระหว่างฟังด้วยกัน</string>
+    <string name="connect_reason_version">อัปเดต Laya บนอุปกรณ์ทั้งสองเครื่อง</string>
+    <string name="connect_reason_unavailable">ไม่สามารถเชื่อมต่ออุปกรณ์อีกเครื่อง</string>
 </resources>

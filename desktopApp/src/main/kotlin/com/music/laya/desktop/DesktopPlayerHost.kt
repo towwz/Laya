@@ -33,6 +33,7 @@ import com.music.laya.ui.player.PlayerSettingsSource
 import com.music.laya.ui.player.SystemVolume
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
+import com.music.laya.ui.player.ConnectOutputUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,6 +161,25 @@ internal object DesktopPlayerHost : PlayerHost {
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, PartyUi())
+
+    override val connectOutput: StateFlow<ConnectOutputUi> =
+        kotlinx.coroutines.flow.combine(DesktopConnect.enabled, DesktopConnect.state) { enabled, state ->
+            val remote = state.remotePlaying
+            ConnectOutputUi(
+                available = true,
+                title = DesktopStrings["d_connect", "Laya Connect"],
+                subtitle = when {
+                    remote != null -> DesktopStrings.format("d_connect_moved_to", remote.name, fallback = "Playing on %1\$s")
+                    !enabled -> DesktopStrings["d_connect_turn_on", "Turn on Laya Connect"]
+                    else -> DesktopStrings["d_connect_choose_device", "Play on another device"]
+                },
+                active = remote != null,
+            )
+        }.stateIn(scope, SharingStarted.Eagerly, ConnectOutputUi())
+
+    override fun openConnectPicker() {
+        DesktopConnect.pickerOpen.value = true
+    }
 
     override suspend fun translateLyrics(
         trackId: String,
