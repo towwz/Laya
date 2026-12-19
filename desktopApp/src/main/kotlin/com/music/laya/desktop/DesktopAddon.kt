@@ -435,10 +435,13 @@ internal class DesktopAddonClient(rawBaseUrl: String, userAgent: String = "", ap
         return null
     }
 
-    /** A right key gets 400 ("missing id") from the endpoint; a wrong or missing one gets 401. */
-    suspend fun probeBase(): Result<String> = runCatching {
+    /**
+     * A right key gets 400 ("missing id") from the endpoint; a wrong or missing one gets 401.
+     * [url] is asked instead of the endpoint when the service has a check that costs nothing.
+     */
+    suspend fun probeBase(url: String = baseUrl): Result<String> = runCatching {
         val code = withContext(Dispatchers.IO) {
-            http.get(baseUrl) {
+            http.get(url) {
                 header("User-Agent", userAgent)
                 if (apiKey.isNotBlank()) {
                     header("X-API-Key", apiKey)
@@ -642,6 +645,9 @@ internal object DesktopAddonSource {
         if (config.baseUrl.isBlank()) return Result.failure(DesktopAddonException("An addon URL is required"))
         val addon = client(config)
         // A keyed addon (HiRes-Nightly) has no manifest or search: up means its host answers.
+        // Muzo charges a credit for every call to its stream endpoint, 400s included; its account
+        // endpoint is free and refuses a wrong key the same way.
+        if (config.isMuzo) return addon.probeBase(MUZO_ACCOUNT_URL)
         if (addon.apiKey.isNotBlank()) return addon.probeBase()
         return addon.manifest().fold(
             onSuccess = { manifest ->

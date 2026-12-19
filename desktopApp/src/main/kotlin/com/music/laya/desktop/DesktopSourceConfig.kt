@@ -183,6 +183,9 @@ internal const val MUZO_SOURCE_ID = "muzo"
 internal const val MUZO_URL = "https://data.kouzu.in/api/v1/stream/lossless"
 internal const val MUZO_KEY_PAGE = "https://data.kouzu.in/console"
 
+/** Muzo's account endpoint: quota-exempt, so the key check costs no credit. */
+internal const val MUZO_ACCOUNT_URL = "https://data.kouzu.in/api/v1/user/me"
+
 /**
  * The walk order. Until the listener arranges the list it is by kind rank, and within a rank by the
  * order the list is stored in; once they have ([DesktopSourceOrder.custom]) it is the stored order
