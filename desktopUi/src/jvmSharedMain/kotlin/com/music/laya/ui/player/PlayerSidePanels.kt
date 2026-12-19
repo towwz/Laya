@@ -149,11 +149,13 @@ fun QueueSidePanel(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
     actions: QueueActions? = null,
+    autoplayPausedByRepeat: Boolean = false,
 ) {
     InlineQueue(
         queue = queue,
         currentIndex = queueIndex,
         autoplayEnabled = autoplayEnabled,
+        autoplayPausedByRepeat = autoplayPausedByRepeat,
         controlsLocked = rememberControlsLocked(),
         onJumpTo = onJumpTo,
         onRemove = onRemove,

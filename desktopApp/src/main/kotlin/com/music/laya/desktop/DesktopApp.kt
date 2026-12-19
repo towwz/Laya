@@ -4320,6 +4320,8 @@ fun LayaDesktopApp() {
                                 queue = liveQueue.songs,
                                 queueIndex = liveQueue.index,
                                 autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
+                                autoplayPausedByRepeat = DesktopAutoplay.enabled(partyState, autoplay) &&
+                                    repeatMode == DesktopRepeatMode.ALL,
                                 onJumpTo = ::playQueueIndex,
                                 onRemove = ::removeFromQueue,
                                 onMove = ::moveInQueue,
