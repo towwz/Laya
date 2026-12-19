@@ -64,6 +64,14 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
                     onDismiss()
                 }
             }
+            // Laya Connect: other devices to send the music to, listed with the outputs.
+            Spacer(Modifier.height(14.dp))
+            Text(
+                DesktopStrings["d_connect", "Laya Connect"],
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            DesktopConnectSection(onHandedOff = onDismiss)
         }
     }
 }

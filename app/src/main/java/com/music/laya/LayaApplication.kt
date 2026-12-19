@@ -87,6 +87,8 @@ class LayaApplication : Application(), SingletonImageLoader.Factory {
         com.music.laya.ui.screens.DetailExtras.host = com.music.laya.ui.AndroidDetailHost
         com.music.laya.ui.AndroidSettingsHost.install(this)
         com.music.laya.ui.screens.SettingsExtras.host = com.music.laya.ui.AndroidSettingsHost
+        // Laya Connect: does nothing unless it was turned on in Settings.
+        com.music.laya.connect.AndroidConnect.init(this)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
         if (BuildConfig.DEBUG) {

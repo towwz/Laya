@@ -1519,4 +1519,34 @@
     <string name="tile_playback">Воспроизвести или пауза</string>
     <string name="tile_playing">Играет</string>
     <string name="tile_paused">На паузе</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Передавайте воспроизведение между этим телефоном и Laya на компьютере. Устройства в той же сети Wi-Fi могут найти этот телефон; сопряжение нужно подтвердить здесь.</string>
+    <string name="connect_turn_on">Включить Laya Connect</string>
+    <string name="connect_choose_device">Воспроизвести на другом устройстве</string>
+    <string name="connect_this_device">Этот телефон</string>
+    <string name="connect_playing_here">Воспроизводится здесь</string>
+    <string name="connect_bring_here">Нажмите, чтобы перенести сюда воспроизведение с %1$s</string>
+    <string name="connect_start_failed">Не удалось запустить Laya Connect в этой сети.</string>
+    <string name="connect_searching">Поиск Laya в этой сети…</string>
+    <string name="connect_offline">Не в этой сети</string>
+    <string name="connect_paused">Пауза · %1$s</string>
+    <string name="connect_tap_to_play">Нажмите, чтобы воспроизвести там</string>
+    <string name="connect_tap_to_pair">Нажмите для сопряжения</string>
+    <string name="connect_forget">Забыть</string>
+    <string name="connect_pair_incoming">%1$s хочет подключиться</string>
+    <string name="connect_pair_outgoing">Сопряжение с %1$s</string>
+    <string name="connect_pair_incoming_hint">Убедитесь, что на другом устройстве тот же код, и подтвердите.</string>
+    <string name="connect_pair_outgoing_hint">Убедитесь, что на %1$s тот же код, и подтвердите там.</string>
+    <string name="connect_accept">Принять</string>
+    <string name="connect_decline">Отклонить</string>
+    <string name="connect_moved_to">Воспроизводится на %1$s</string>
+    <string name="connect_moved_here">Перенесено с %1$s</string>
+    <string name="connect_reason_busy">Другое устройство занято другой передачей.</string>
+    <string name="connect_reason_declined">Сопряжение отклонено.</string>
+    <string name="connect_reason_timeout">Другое устройство не ответило вовремя.</string>
+    <string name="connect_reason_nothing">Ничего не воспроизводится.</string>
+    <string name="connect_reason_local">Файлы с этого устройства нельзя воспроизвести в другом месте.</string>
+    <string name="connect_reason_party">Недоступно во время совместного прослушивания.</string>
+    <string name="connect_reason_version">Обновите Laya на обоих устройствах.</string>
+    <string name="connect_reason_unavailable">Не удалось связаться с другим устройством.</string>
 </resources>

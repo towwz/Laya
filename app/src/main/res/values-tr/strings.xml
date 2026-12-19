@@ -1444,4 +1444,34 @@
     <string name="tile_playback">Oynat veya Duraklat</string>
     <string name="tile_playing">Çalıyor</string>
     <string name="tile_paused">Duraklatıldı</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Çalmayı bu telefon ile bilgisayarınızdaki Laya arasında aktarın. Aynı Wi-Fi ağındaki cihazlar bu telefonu bulabilir; eşleştirme için burada onayınız gerekir.</string>
+    <string name="connect_turn_on">Laya Connect\'i aç</string>
+    <string name="connect_choose_device">Başka bir cihazda çal</string>
+    <string name="connect_this_device">Bu telefon</string>
+    <string name="connect_playing_here">Burada çalıyor</string>
+    <string name="connect_bring_here">%1$s üzerindeki çalmayı buraya almak için dokunun</string>
+    <string name="connect_start_failed">Laya Connect bu ağda başlatılamadı.</string>
+    <string name="connect_searching">Bu ağda Laya aranıyor…</string>
+    <string name="connect_offline">Bu ağda değil</string>
+    <string name="connect_paused">Duraklatıldı · %1$s</string>
+    <string name="connect_tap_to_play">Orada çalmak için dokunun</string>
+    <string name="connect_tap_to_pair">Eşleştirmek için dokunun</string>
+    <string name="connect_forget">Unut</string>
+    <string name="connect_pair_incoming">%1$s bağlanmak istiyor</string>
+    <string name="connect_pair_outgoing">%1$s ile eşleştiriliyor</string>
+    <string name="connect_pair_incoming_hint">Diğer cihazda aynı kodun göründüğünü kontrol edin, ardından kabul edin.</string>
+    <string name="connect_pair_outgoing_hint">%1$s üzerinde aynı kodun göründüğünü kontrol edin ve orada kabul edin.</string>
+    <string name="connect_accept">Kabul et</string>
+    <string name="connect_decline">Reddet</string>
+    <string name="connect_moved_to">%1$s üzerinde çalıyor</string>
+    <string name="connect_moved_here">%1$s cihazından alındı</string>
+    <string name="connect_reason_busy">Diğer cihaz başka bir aktarımla meşgul.</string>
+    <string name="connect_reason_declined">Eşleştirme reddedildi.</string>
+    <string name="connect_reason_timeout">Diğer cihaz zamanında yanıt vermedi.</string>
+    <string name="connect_reason_nothing">Hiçbir şey çalmıyor.</string>
+    <string name="connect_reason_local">Bu cihazdaki dosyalar başka yerde çalınamaz.</string>
+    <string name="connect_reason_party">Birlikte Dinle sırasında kullanılamaz.</string>
+    <string name="connect_reason_version">Laya\'yı iki cihazda da güncelleyin.</string>
+    <string name="connect_reason_unavailable">Diğer cihaza ulaşılamadı.</string>
 </resources>

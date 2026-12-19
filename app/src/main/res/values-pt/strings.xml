@@ -1489,4 +1489,34 @@
     <string name="tile_playback">Reproduzir ou pausar</string>
     <string name="tile_playing">Tocando</string>
     <string name="tile_paused">Pausado</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Passe a reprodução entre este telefone e o Laya no seu computador. Dispositivos na mesma rede Wi-Fi podem encontrar este telefone; o emparelhamento precisa da sua aprovação aqui.</string>
+    <string name="connect_turn_on">Ativar Laya Connect</string>
+    <string name="connect_choose_device">Tocar em outro dispositivo</string>
+    <string name="connect_this_device">Este telefone</string>
+    <string name="connect_playing_here">Tocando aqui</string>
+    <string name="connect_bring_here">Toque para trazer para cá a reprodução de %1$s</string>
+    <string name="connect_start_failed">Não foi possível iniciar o Laya Connect nesta rede.</string>
+    <string name="connect_searching">Procurando o Laya nesta rede…</string>
+    <string name="connect_offline">Fora desta rede</string>
+    <string name="connect_paused">Pausado · %1$s</string>
+    <string name="connect_tap_to_play">Toque para tocar lá</string>
+    <string name="connect_tap_to_pair">Toque para emparelhar</string>
+    <string name="connect_forget">Esquecer</string>
+    <string name="connect_pair_incoming">%1$s quer se conectar</string>
+    <string name="connect_pair_outgoing">Emparelhando com %1$s</string>
+    <string name="connect_pair_incoming_hint">Confira se o outro dispositivo mostra o mesmo código e aceite.</string>
+    <string name="connect_pair_outgoing_hint">Confira se %1$s mostra o mesmo código e aceite lá.</string>
+    <string name="connect_accept">Aceitar</string>
+    <string name="connect_decline">Recusar</string>
+    <string name="connect_moved_to">Tocando em %1$s</string>
+    <string name="connect_moved_here">Trazido de %1$s</string>
+    <string name="connect_reason_busy">O outro dispositivo está ocupado com outra transferência.</string>
+    <string name="connect_reason_declined">O emparelhamento foi recusado.</string>
+    <string name="connect_reason_timeout">O outro dispositivo não respondeu a tempo.</string>
+    <string name="connect_reason_nothing">Nada está tocando.</string>
+    <string name="connect_reason_local">Arquivos deste dispositivo não podem ser tocados em outro lugar.</string>
+    <string name="connect_reason_party">Indisponível durante Ouvir junto.</string>
+    <string name="connect_reason_version">Atualize o Laya nos dois dispositivos.</string>
+    <string name="connect_reason_unavailable">Não foi possível alcançar o outro dispositivo.</string>
 </resources>

@@ -64,6 +64,12 @@ internal object DesktopLicenses {
                 ),
                 DesktopLicense("Ktor", "Apache-2.0", "https://ktor.io"),
                 DesktopLicense(
+                    "JmDNS",
+                    "Apache-2.0",
+                    "https://github.com/jmdns/jmdns",
+                    "Finds Laya on your phone for Laya Connect.",
+                ),
+                DesktopLicense(
                     "Haze",
                     "Apache-2.0",
                     "https://github.com/chrisbanes/haze",

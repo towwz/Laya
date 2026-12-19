@@ -1454,4 +1454,34 @@
     <string name="tile_playback">播放或暫停</string>
     <string name="tile_playing">正在播放</string>
     <string name="tile_paused">已暫停</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">在這支手機和電腦上的 Laya 之間接續播放。同一 Wi-Fi 網路中的裝置可以找到這支手機；配對需要在這裡確認。</string>
+    <string name="connect_turn_on">開啟 Laya Connect</string>
+    <string name="connect_choose_device">在其他裝置上播放</string>
+    <string name="connect_this_device">這支手機</string>
+    <string name="connect_playing_here">正在此處播放</string>
+    <string name="connect_bring_here">輕觸即可將 %1$s 上的播放轉到這裡</string>
+    <string name="connect_start_failed">無法在此網路上啟動 Laya Connect。</string>
+    <string name="connect_searching">正在此網路上尋找 Laya…</string>
+    <string name="connect_offline">不在此網路上</string>
+    <string name="connect_paused">已暫停 · %1$s</string>
+    <string name="connect_tap_to_play">輕觸即可在那裡播放</string>
+    <string name="connect_tap_to_pair">輕觸即可配對</string>
+    <string name="connect_forget">忘記</string>
+    <string name="connect_pair_incoming">%1$s 想要連線</string>
+    <string name="connect_pair_outgoing">正在與 %1$s 配對</string>
+    <string name="connect_pair_incoming_hint">請確認另一台裝置顯示相同的代碼，然後接受。</string>
+    <string name="connect_pair_outgoing_hint">請確認 %1$s 顯示相同的代碼，並在那裡接受。</string>
+    <string name="connect_accept">接受</string>
+    <string name="connect_decline">拒絕</string>
+    <string name="connect_moved_to">正在 %1$s 上播放</string>
+    <string name="connect_moved_here">已從 %1$s 轉來</string>
+    <string name="connect_reason_busy">另一台裝置正忙於其他轉移。</string>
+    <string name="connect_reason_declined">配對遭到拒絕。</string>
+    <string name="connect_reason_timeout">另一台裝置未及時回應。</string>
+    <string name="connect_reason_nothing">沒有正在播放的內容。</string>
+    <string name="connect_reason_local">此裝置上的檔案無法在其他裝置上播放。</string>
+    <string name="connect_reason_party">一起聽期間無法使用。</string>
+    <string name="connect_reason_version">請在兩台裝置上更新 Laya。</string>
+    <string name="connect_reason_unavailable">無法連線到另一台裝置。</string>
 </resources>
