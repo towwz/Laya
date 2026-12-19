@@ -41,10 +41,10 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["layaVersionCode"] = 40
-// The fork's builds: the original release they are based on, then the fork's own count (1.9.9.1,
-// 1.9.9.2, ...). Release tags follow it: win-v1.9.9.1.
-extra["layaVersionName"] = "1.9.9.1"
+extra["layaVersionCode"] = 41
+// The fork's builds: the original release they are based on, then the fork's own count (1.10.1.1,
+// 1.10.1.2, ...). Release tags follow it: win-v1.10.1.1.
+extra["layaVersionName"] = "1.10.1.1"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
