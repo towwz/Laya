@@ -183,6 +183,12 @@ internal const val MUZO_SOURCE_ID = "muzo"
 internal const val MUZO_URL = "https://data.kouzu.in/api/v1/stream/lossless"
 internal const val MUZO_KEY_PAGE = "https://data.kouzu.in/console"
 
+/** The CDN node that takes the API key as a bearer token (the other two want a signed URL). */
+internal const val MUZO_CDN = "https://broken-sunset-356a.veltrix620.workers.dev"
+
+/** Muzo's open ingest queue: no key, no credit. */
+internal const val MUZO_ADD_URL = "https://data.kouzu.in/api/v1/stream/add"
+
 /** Muzo's account endpoint: quota-exempt, so the key check costs no credit. */
 internal const val MUZO_ACCOUNT_URL = "https://data.kouzu.in/api/v1/user/me"
 
