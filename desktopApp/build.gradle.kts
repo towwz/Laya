@@ -769,6 +769,9 @@ compose.desktop {
         // G1 keeps up to 70% of the heap free by default, so a session using ~90 MB held ~300 MB committed.
         // 30% lets the periodic GC above hand the rest back to Windows (measured: 137 -> 105 MB right after start).
         jvmArgs("-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30")
+        // The window put away calls System.gc() to hand memory back (DesktopBackgroundMemory). Concurrent, it
+        // never stops the threads that decode and write audio for a full collection.
+        jvmArgs("-XX:+ExplicitGCInvokesConcurrent")
         jvmArgs("-Dlaya.version=$appVersion")
         if (desktopModuleIndexUrl.isNotBlank()) {
             jvmArgs("-Dlaya.module.index=$desktopModuleIndexUrl")

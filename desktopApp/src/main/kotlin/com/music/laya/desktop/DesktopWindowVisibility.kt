@@ -90,6 +90,12 @@ internal object DesktopWindowVisibility {
             DesktopMiniWindow.open.value = false
             DesktopTrayMenu.refresh()
         }
+        // The renderer handed back while away comes back before the window does, so it never shows empty.
+        if (EventQueue.isDispatchThread()) {
+            DesktopBackgroundMemory.restore()
+        } else if (DesktopBackgroundMemory.released.value) {
+            runCatching { EventQueue.invokeAndWait(DesktopBackgroundMemory::restore) }
+        }
         _visible.value = true
         EventQueue.invokeLater {
             val win = windowRef?.get()

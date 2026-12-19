@@ -186,6 +186,9 @@ private fun desktopMain() = application {
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }
+            // The window is on screen with its handle now: the memory handed back while it is minimized
+            // or in the tray.
+            DesktopBackgroundMemory.install(composeWindow)
         }
         val actions = remember {
             DesktopWindowActions(
