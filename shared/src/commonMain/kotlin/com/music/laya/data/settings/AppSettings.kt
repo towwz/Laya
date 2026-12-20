@@ -240,14 +240,6 @@ object AppSettings {
     val wifiOnlyDownloads = MutableStateFlow(true)
 
     /**
-     * The listener's word that their YouTube account has Premium, and that YouTube playback should take the
-     * signed-in route to Premium's ~256kbps Opus (itag 774) instead of the anonymous 160kbps (251) (#22). Off by
-     * default and asked rather than detected: nothing InnerTubeX exposes confirms the entitlement, and claiming it
-     * without Premium only costs that account the faster anonymous route. Android only; iOS plays M4A.
-     */
-    val youtubePremiumAudio = MutableStateFlow(false)
-
-    /**
      * Keep ordinary downloads in Music/Laya where other music apps can see
      * them. Off (the default) keeps downloads in this app's private storage.
      * HLS downloads always stay private because they are a playlist package,
@@ -1033,7 +1025,6 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
-        youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
@@ -1381,11 +1372,6 @@ object AppSettings {
     fun setDolbyAtmos(value: Boolean) {
         dolbyAtmos.value = value
         prefs.edit().putBoolean(KEY_DOLBY_ATMOS, value).apply()
-    }
-
-    fun setYoutubePremiumAudio(value: Boolean) {
-        youtubePremiumAudio.value = value
-        prefs.edit().putBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, value).apply()
     }
 
     fun setSpatialAudio(value: Boolean) {
@@ -2412,7 +2398,6 @@ object AppSettings {
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
-    private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_LOSSLESS = "lossless_audio"
     private const val KEY_CROSSFADE = "crossfade_seconds"

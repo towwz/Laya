@@ -145,10 +145,10 @@ object SpotifyLibrary {
         playlistId: String,
         onPage: (List<SpotifyTrack>) -> Unit = {},
     ): List<SpotifyTrack> {
-        if (playlistId == LIKED_ID) return tracks(playlistId, onPage)
+        if (playlistId == LIKED_ID) return tracks(playlistId, onPage = onPage)
         if (AppSettings.spotifySpdcToken.value.isNotBlank()) {
             try {
-                return tracks(playlistId, onPage)
+                return tracks(playlistId, onPage = onPage)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

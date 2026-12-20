@@ -26,7 +26,13 @@ internal object DesktopLocalSongInfo {
     fun read(song: Song): LocalFileInfo? {
         val path = song.localPath ?: return null
         val format = AVFormatContext(null)
-        if (avformat_open_input(format, path, null, null as AVDictionary?) < 0) return null
+        // A plain path, but a tag-carrying playlist file could still point FFmpeg at the network:
+        // with the app VPN on it gets the same whitelist and proxy as playback.
+        val options = AVDictionary(null)
+        DesktopNetwork.applyToFfmpeg(options, path, windowed = false)
+        val opened = avformat_open_input(format, path, null, options)
+        org.bytedeco.ffmpeg.global.avutil.av_dict_free(options)
+        if (opened < 0) return null
         try {
             avformat_find_stream_info(format, null as AVDictionary?)
             val index = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, null as org.bytedeco.ffmpeg.avcodec.AVCodec?, 0)

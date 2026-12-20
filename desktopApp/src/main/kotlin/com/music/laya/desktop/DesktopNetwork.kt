@@ -159,12 +159,30 @@ object DesktopNetwork {
             h.startsWith("127.") || h.endsWith(".localhost")
     }
 
+    /**
+     * A private or link-local IP literal: a device on this network (Laya Connect's phone, found by mDNS). The
+     * tunnel cannot reach it, so it is not sent there; it never leaves the LAN, so nothing about the listener's
+     * own address is exposed. Literals only: a name is never resolved here, so DNS can't steer a request off the
+     * tunnel.
+     */
+    fun isLanAddress(host: String?): Boolean {
+        val h = host?.trim()?.removePrefix("[")?.removeSuffix("]") ?: return false
+        val literal = IPV4_LITERAL.matches(h) || (h.contains(':') && IPV6_LITERAL.matches(h))
+        if (!literal) return false
+        val address = runCatching { java.net.InetAddress.getByName(h) }.getOrNull() ?: return false
+        return address.isSiteLocalAddress || address.isLinkLocalAddress ||
+            (address is java.net.Inet6Address && (address.address[0].toInt() and 0xfe) == 0xfc)
+    }
+
+    private val IPV4_LITERAL = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+    private val IPV6_LITERAL = Regex("""[0-9a-fA-F:.%a-zA-Z0-9]+""")
+
     private fun loopback(port: Int): SocketAddress = InetSocketAddress.createUnresolved("127.0.0.1", port)
 
     /** Default selector: SOCKS5 to the engine, or to the blocked port. */
     private object SocksSelector : ProxySelector() {
         override fun select(uri: URI?): List<Proxy> {
-            if (uri == null || isLocalHost(uri.host)) return listOf(Proxy.NO_PROXY)
+            if (uri == null || isLocalHost(uri.host) || isLanAddress(uri.host)) return listOf(Proxy.NO_PROXY)
             return when (val r = currentRoute()) {
                 Route.Direct -> listOf(Proxy.NO_PROXY)
                 is Route.Tunnel -> listOf(Proxy(Proxy.Type.SOCKS, loopback(r.port)))

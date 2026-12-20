@@ -21,7 +21,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
@@ -230,9 +229,9 @@ class ConnectNode(
         var link: ConnectLink? = null
         try {
             val socket = withContext(Dispatchers.IO) {
-                // Straight onto the LAN: the peer was found by mDNS on this network. A plain Socket() asks the
-                // process's proxy selector, which on macOS sends it into the app VPN's tunnel, where the LAN is gone.
-                Socket(Proxy.NO_PROXY).apply { connect(InetSocketAddress(service.host, service.port), CONNECT_TIMEOUT_MS) }
+                // The peer was found by mDNS on this network; the desktop's proxy selector keeps LAN
+                // addresses off the app VPN's tunnel (DesktopNetwork.isLanAddress).
+                Socket().apply { connect(InetSocketAddress(service.host, service.port), CONNECT_TIMEOUT_MS) }
             }
             val opened = ConnectLink(socket)
             link = opened

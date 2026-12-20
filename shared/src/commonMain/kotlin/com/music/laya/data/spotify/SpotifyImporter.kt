@@ -9,7 +9,6 @@ import com.music.laya.data.sources.TrackMatcher
 import com.music.laya.platform.HttpRequest
 import com.music.laya.platform.NetHttp
 import com.music.laya.platform.ioDispatcher
-import com.fleeksoft.ksoup.Ksoup
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import kotlinx.coroutines.async
@@ -100,8 +99,6 @@ object SpotifyImporter {
             val imageUrl = images.orEmpty().filterIsInstance<JsonObject>()
                 .maxByOrNull { it["width"]?.jsonPrimitive?.intOrNull ?: 0 }
                 ?.get("url")?.jsonPrimitive?.content?.takeIf { it.startsWith("https://") }
-                ?: if (includeTracks) null else Ksoup.parse(html).selectFirst("meta[property=og:image]")
-                    ?.attr("content")?.takeIf { it.startsWith("https://") }
             val playlist = SpotifyPlaylist(playlistId, playlistTitle, "Spotify", imageUrl)
             if (!includeTracks) return@withContext PublicPlaylist(playlist, emptyList())
 
