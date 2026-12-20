@@ -76,7 +76,7 @@ internal object DesktopLossless {
                     noteSourceFailure()
                 }
                 .getOrDefault(emptyList())
-            DesktopTrackMatcher.ranked(candidates, song).ifEmpty { null }?.let { found ->
+            DesktopTrackMatcher.ranked(candidates, song, creditsByRuntime = true).ifEmpty { null }?.let { found ->
                 DesktopLosslessMisses.matched(song.videoId, provider.label, found)
                 return found
             }

@@ -73,6 +73,14 @@ fun main() {
         DesktopTrackLog.log("$tag/$level: $message" + (error?.let { " (${it.message})" } ?: ""))
     }
     LyricsTranslation.cacheDir = DesktopMediaCache.directory.toOkioPath()
+    // A download's lyrics as picked in the player, written into its file once it stops playing.
+    com.music.laya.data.lyrics.SavedLyrics.install(
+        DesktopAnalysisRuntime.analysisHome().toPath().parent.resolve("saved-lyrics").toOkioPath(),
+    )
+    com.music.laya.data.lyrics.SavedLyrics.fileWriter = DesktopDownloadManager::rewriteLyrics
+    com.music.laya.data.lyrics.LyricsPicks.install(
+        DesktopAnalysisRuntime.analysisHome().toPath().parent.resolve("lyrics-picks.tsv").toOkioPath(),
+    )
     AiSongs.warmUp()
     // The Spotify library both apps share, on the tokens the web player mints in JavaFX.
     SpotifyLibrary.auth = SpotifyLibrary.Auth {
@@ -195,6 +203,10 @@ private fun desktopMain() = application {
             } else if (DesktopPlatform.isMac && DesktopMacFrame.install(composeWindow)) {
                 DesktopWindowBackdrop.apply()
             }
+            // The window is on screen with its handle now: the taskbar preview's buttons, and the memory
+            // handed back while it is minimized or in the tray.
+            if (DesktopPlatform.isWindows) DesktopTaskbarButtons.attach(composeWindow)
+            DesktopBackgroundMemory.install(composeWindow)
         }
         val actions = remember {
             DesktopWindowActions(
@@ -226,7 +238,15 @@ private fun desktopMain() = application {
                 close = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
             )
         }
+        // Settings → Interface size, on top of the display scale the OS applies. Dialogs and
+        // popups opened from inside take it with them, being part of this composition.
+        val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+        val systemDensity = androidx.compose.ui.platform.LocalDensity.current
+        val scaledDensity = remember(systemDensity, uiScale) {
+            androidx.compose.ui.unit.Density(systemDensity.density * uiScale / 100f, systemDensity.fontScale)
+        }
         CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides scaledDensity,
             LocalDesktopWindowActions provides actions,
             LocalDesktopWindowScope provides this,
         ) {

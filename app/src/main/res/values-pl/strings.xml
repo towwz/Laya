@@ -1226,6 +1226,8 @@
     <string name="pipeline_output_device">Urządzenie wyjściowe</string>
 
     <string name="pipeline_source">Źródło</string>
+    <string name="pipeline_upgrade">Ulepszenie</string>
+    <string name="pipeline_upgrade_not_used">Nie użyto: %1$s</string>
 
     <string name="pipeline_format">Format</string>
 
@@ -1417,6 +1419,8 @@
     <string name="song_info_views">Odtworzenia / wyświetlenia</string>
     <string name="song_info_likes">Polubienia</string>
     <string name="song_info_comments">Komentarze</string>
+    <string name="song_info_genre">Gatunek</string>
+    <string name="song_info_file">Plik</string>
     <string name="song_info_unavailable">Niedostępne</string>
     <string name="song_info_error">Nie udało się wczytać części informacji.</string>
     <string name="song_info_retry">Spróbuj ponownie</string>
@@ -1447,7 +1451,7 @@
     <string name="lossless_verified_toast">Zweryfikowano %1$s</string>
     <string name="lossless_verify_failed">Weryfikacja nie powiodła się</string>
     <string name="lossless_verify_unreachable">Usługa weryfikacji jest niedostępna</string>
-    <string name="lossless_verify_expired_notice">Weryfikacja %1$s wygasła. Włącz ponownie w Źródłach, aby słuchać bezstratnie.</string>
+    <string name="lossless_verify_expired_notice">%1$s wymaga ponownej weryfikacji. Włącz ponownie w Źródłach, aby słuchać bezstratnie.</string>
     <string name="lossless_verify_expired">Weryfikacja wygasła · włącz ponownie</string>
     <string name="lossless_verified_until">Zweryfikowano · do %1$s</string>
     <string name="best_part_description">Przejdź do najlepszego fragmentu</string>
@@ -1517,4 +1521,37 @@
     <string name="crop_photo">Przytnij zdjęcie</string>
     <string name="add_songs">Dodaj utwory</string>
     <string name="search_for_songs">Szukaj utworów</string>
+    <string name="tile_playback">Odtwórz lub wstrzymaj</string>
+    <string name="tile_playing">Odtwarzanie</string>
+    <string name="tile_paused">Wstrzymano</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Przekazuj odtwarzanie między tym telefonem a Laya na komputerze. Urządzenia w tej samej sieci Wi-Fi mogą znaleźć ten telefon; parowanie wymaga Twojej zgody tutaj.</string>
+    <string name="connect_turn_on">Włącz Laya Connect</string>
+    <string name="connect_choose_device">Odtwarzaj na innym urządzeniu</string>
+    <string name="connect_this_device">Ten telefon</string>
+    <string name="connect_playing_here">Odtwarzane tutaj</string>
+    <string name="connect_bring_here">Dotknij, aby przenieść tu odtwarzanie z %1$s</string>
+    <string name="connect_start_failed">Nie udało się uruchomić Laya Connect w tej sieci.</string>
+    <string name="connect_searching">Szukanie Laya w tej sieci…</string>
+    <string name="connect_offline">Poza tą siecią</string>
+    <string name="connect_paused">Wstrzymano · %1$s</string>
+    <string name="connect_tap_to_play">Dotknij, aby odtwarzać tam</string>
+    <string name="connect_tap_to_pair">Dotknij, aby sparować</string>
+    <string name="connect_forget">Zapomnij</string>
+    <string name="connect_pair_incoming">%1$s chce się połączyć</string>
+    <string name="connect_pair_outgoing">Parowanie z %1$s</string>
+    <string name="connect_pair_incoming_hint">Sprawdź, czy drugie urządzenie pokazuje ten sam kod, i zaakceptuj.</string>
+    <string name="connect_pair_outgoing_hint">Sprawdź, czy %1$s pokazuje ten sam kod, i zaakceptuj tam.</string>
+    <string name="connect_accept">Akceptuj</string>
+    <string name="connect_decline">Odrzuć</string>
+    <string name="connect_moved_to">Odtwarzane na %1$s</string>
+    <string name="connect_moved_here">Przeniesiono z %1$s</string>
+    <string name="connect_reason_busy">Drugie urządzenie jest zajęte innym przekazaniem.</string>
+    <string name="connect_reason_declined">Parowanie zostało odrzucone.</string>
+    <string name="connect_reason_timeout">Drugie urządzenie nie odpowiedziało na czas.</string>
+    <string name="connect_reason_nothing">Nic nie jest odtwarzane.</string>
+    <string name="connect_reason_local">Plików z tego urządzenia nie można odtworzyć gdzie indziej.</string>
+    <string name="connect_reason_party">Niedostępne podczas wspólnego słuchania.</string>
+    <string name="connect_reason_version">Zaktualizuj Laya na obu urządzeniach.</string>
+    <string name="connect_reason_unavailable">Nie udało się połączyć z drugim urządzeniem.</string>
 </resources>

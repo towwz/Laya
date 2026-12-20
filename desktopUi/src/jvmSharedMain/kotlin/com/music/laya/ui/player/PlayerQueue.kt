@@ -393,6 +393,8 @@ internal fun InlineQueue(
     collapsePlayerOnScroll: Boolean = false,
     onRevealPlayer: () -> Unit = {},
     onHidePlayer: () -> Unit = {},
+    /** AutoPlay is on but Repeat all holds it back: the heading says so instead of promising more music. */
+    autoplayPausedByRepeat: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -715,7 +717,10 @@ internal fun InlineQueue(
                     "autoplay-heading", autoplayEnabled || tracks.autoplay.isNotEmpty(), reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
                 ) {
-                    AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty()) {
+                    AutoplayHeading(
+                        hasTracks = tracks.autoplay.isNotEmpty(),
+                        pausedByRepeat = autoplayPausedByRepeat,
+                    ) {
                         if (canAddAll && !selectionState.active && tracks.autoplay.isNotEmpty()) {
                             QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
                         }
@@ -957,6 +962,7 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
 @Composable
 private fun AutoplayHeading(
     hasTracks: Boolean,
+    pausedByRepeat: Boolean = false,
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -981,7 +987,11 @@ private fun AutoplayHeading(
             )
             Text(
                 text = stringResource(
-                    if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
+                    when {
+                        pausedByRepeat -> Res.string.autoplay_paused_repeat_all
+                        hasTracks -> Res.string.autoplay_queue_description
+                        else -> Res.string.autoplay_empty_description
+                    },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.55f),

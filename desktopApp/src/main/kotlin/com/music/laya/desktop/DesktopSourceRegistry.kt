@@ -3,6 +3,7 @@ package com.music.laya.desktop
 import com.music.laya.data.model.SearchFilter
 import com.music.laya.data.model.SearchResult
 import com.music.laya.data.model.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -415,10 +416,20 @@ internal object DesktopSourceRegistry {
                 .getOrNull()
         }
 
-        val quick: DesktopStream? = select {
-            lookup.onAwait { it }
-            // A YouTube leg that finished without a URL has not won anything.
-            fallback.onAwait { stream -> if (stream != null) null else lookup.await() }
+        // Both legs run in the registry's scope, so a skip that cancels this call would leave them
+        // searching for a track nobody wants — and every skipped track's Tidal/Qobuz calls then
+        // crowded the broker into HTTP 429 for the one that was wanted.
+        val quick: DesktopStream? = try {
+            select {
+                lookup.onAwait { it }
+                // A YouTube leg that finished without a URL has not won anything; one that did starts the
+                // track, and a FLAC found later swaps in.
+                fallback.onAwait { stream -> if (stream != null) null else lookup.await() }
+            }
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            fallback.cancel()
+            throw e
         }
 
         if (quick != null) {
@@ -431,9 +442,12 @@ internal object DesktopSourceRegistry {
             return@runCatching DesktopLiveResolution(quick, betterThan(quick, higher, song, quality))
         }
 
-        val youtubeStream = fallback.await()
-            ?: lookup.await()
-            ?: error("No enabled music source could play this track")
+        val youtubeStream = try {
+            fallback.await() ?: lookup.await()
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            throw e
+        } ?: error("No enabled music source could play this track")
         // Still running means it lost the race rather than ran out of answers.
         val pending = lookup.takeIf { it.isActive }
         if (pending != null) {
@@ -506,6 +520,22 @@ internal object DesktopSourceRegistry {
                 running.forEach { it.cancel() }
             }
         }
+        // As in [resolveLive]: the lookup lives in the registry's scope, so a skip has to end it here.
+        return try {
+            finishDirect(song, quality, youtube, running, lookup)
+        } catch (e: CancellationException) {
+            lookup.cancel()
+            throw e
+        }
+    }
+
+    private suspend fun finishDirect(
+        song: Song,
+        quality: String?,
+        youtube: SourceAdapter,
+        running: List<Deferred<DesktopStream?>>,
+        lookup: Deferred<DesktopStream?>,
+    ): DesktopLiveResolution {
         val found = withTimeoutOrNull(DIRECT_LOOKUP_TIMEOUT_MS) { lookup.await() }
         if (found != null) {
             DesktopTrackLog.log("direct: '${song.title}' from ${sourceNameFor(found)} at ${found.format.summary.ifBlank { "an unstated format" }}")
@@ -605,9 +635,7 @@ internal object DesktopSourceRegistry {
         quality: String?,
     ): Deferred<DesktopStream?>? {
         if (playing.format.isLossless || playing.format.isDolbyAtmos) return null
-        val winnerRank = configs().firstOrNull { it.id == playing.sourceId }?.kind?.rank
-            ?: DesktopSourceKind.YOUTUBE.rank
-        val better = candidates.filter { it.config.kind.rank < winnerRank }
+        val better = candidates.filter { ranksAbove(it.config, playing.sourceId) }
         if (better.isEmpty()) return null
         DesktopTrackLog.log(
             "still looking for a better copy of '${song.title}' from " +
@@ -684,9 +712,35 @@ internal object DesktopSourceRegistry {
         }
     }
 
+    /**
+     * Whether [source] comes before the source [playingId] is playing from: by the listener's own
+     * order once they have arranged the list, else by kind as always. Nothing playing, or a source
+     * no longer listed, counts as YouTube — last.
+     */
+    private fun ranksAbove(source: DesktopSourceConfig, playingId: String?): Boolean {
+        val all = configs()
+        val playing = all.firstOrNull { it.id == playingId }
+        if (!DesktopSourceOrder.custom) return source.kind.rank < (playing?.kind ?: DesktopSourceKind.YOUTUBE).rank
+        val order = all.inSourceOrder()
+        val at = order.indexOfFirst { it.id == source.id }
+        val playingAt = order.indexOfFirst { it.id == playingId }.takeIf { it >= 0 } ?: order.size
+        return at in 0 until playingAt
+    }
+
     /** Whether a copy found after the fact is worth interrupting playback for. */
     internal fun worthSwapping(candidate: DesktopStreamFormat, playing: DesktopStreamFormat?): Boolean {
-        if (candidate.isLossless) return true
+        if (candidate.isLossless) {
+            if (playing == null || !playing.isLossless) return true
+            // Lossless for lossless only when it is more of it: a late Tidal 16/44.1 used to replace a
+            // Qobuz 24/96 already playing, since any lossless answer counted as an upgrade. Now no
+            // stated figure may be lower and at least one must be higher; a figure either side
+            // leaves unstated is not compared (Qobuz's 24-bit tier names no rate up front).
+            val differences = listOf(
+                candidate.bitDepth to playing.bitDepth,
+                candidate.sampleRateHz to playing.sampleRateHz,
+            ).mapNotNull { (offered, heard) -> if (offered != null && heard != null) offered - heard else null }
+            return differences.none { it < 0 } && differences.any { it > 0 }
+        }
         val gain = (candidate.kbps ?: return false) - (playing?.kbps ?: return false)
         return gain >= UPGRADE_MIN_GAIN_KBPS
     }
@@ -707,10 +761,8 @@ internal object DesktopSourceRegistry {
         // from the first pass must not make the retry a cache hit.
         DesktopAddonSource.clearCompletedTrackCalls()
         if (warmed?.first == song.videoId) warmed = null
-        val playingRank = configs().firstOrNull { it.id == playing?.sourceId }?.kind?.rank
-            ?: DesktopSourceKind.YOUTUBE.rank
         val better = playbackAdapters(quality).filter {
-            it.config.kind != DesktopSourceKind.YOUTUBE && it.config.kind.rank < playingRank
+            it.config.kind != DesktopSourceKind.YOUTUBE && ranksAbove(it.config, playing?.sourceId)
         }
         if (better.isEmpty()) return null
         DesktopTrackLog.log(
@@ -821,6 +873,8 @@ internal object DesktopSourceRegistry {
 
     /** How long the live path waits on the sources before starting on whatever YouTube has. */
     private const val SUBSTITUTE_TIMEOUT_MS = 20_000L
+
+    /** How long the live race holds the first note for a lossless answer; see [resolveLive]. */
     /** How long a Direct Source Stream start waits for the sources before falling back to YouTube. */
     private const val DIRECT_LOOKUP_TIMEOUT_MS = 15_000L
     private const val DIRECT_MISS_KEPT_MS = 30 * 60_000L

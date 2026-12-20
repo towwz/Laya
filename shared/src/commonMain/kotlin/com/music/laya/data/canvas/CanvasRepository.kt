@@ -8,8 +8,6 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,35 +33,24 @@ import kotlinx.coroutines.withContext
  * — network, parse, mismatch — as simply no canvas. The still art is always
  * underneath, so nothing here can break the player or the album page.
  *
- * Results are cached, misses included: nothing having a canvas is the common
- * case, and without negative caching every revisit would pay for three
- * lookups again to learn the same thing.
+ * Only hits are cached. A miss is asked again next time: it may have come
+ * from a source that failed (no Spotify token yet, a dropped connection), and
+ * caching that would hide a canvas that exists until the app restarts.
  */
 object CanvasRepository {
 
     private const val TAG = "CanvasRepository"
     private const val CACHE_SIZE = 64
 
-    /**
-     * A settled answer for one track or release.
-     *
-     * [withAlbum] records whether the album name was known when this was
-     * worked out. It is the one thing that can turn a miss into a hit later:
-     * the album is what makes the catalogue searches land, and on the player
-     * it resolves a beat after the track starts. A miss reached without it is
-     * therefore provisional; everything else is final.
-     */
-    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean)
-
     // Insertion-ordered; [lookup] and [store] keep it least-recently-used.
-    private val cache = LinkedHashMap<String, Entry>()
+    private val cache = LinkedHashMap<String, CanvasArtwork>()
     private val guard = SynchronizedObject()
 
-    private fun lookup(key: String): Entry? = synchronized(guard) { cache.remove(key)?.also { cache[key] = it } }
+    private fun lookup(key: String): CanvasArtwork? = synchronized(guard) { cache.remove(key)?.also { cache[key] = it } }
 
-    private fun store(key: String, entry: Entry) = synchronized(guard) {
+    private fun store(key: String, artwork: CanvasArtwork) = synchronized(guard) {
         cache.remove(key)
-        cache[key] = entry
+        cache[key] = artwork
         if (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
     }
 
@@ -93,14 +80,13 @@ object CanvasRepository {
         // Keyed on the track alone. The album is deliberately not part of
         // this: it arrives after the player opens, and keying on it made the
         // late arrival look like a different question and run the whole chain
-        // a second time. [reusable] decides when the earlier answer still
-        // stands instead.
+        // a second time.
         val album = song.albumName
         val spotifyFirst = AppSettings.prioritizeSpotifyCanvas.value
         val key = cacheKey("song|${song.videoId}", spotifyFirst)
 
         Log.d(TAG, "lookup '$title' by '$artist' (album '$album', spotifyFirst=$spotifyFirst)")
-        return resolve(key, album != null) {
+        return resolve(key) {
             if (spotifyFirst) {
                 firstHit(
                     { SpotifyCanvas.search(title, artist, album) },
@@ -120,6 +106,27 @@ object CanvasRepository {
     }
 
     /**
+     * The clip for [song] on a lock screen (iOS's, and Android's lock-screen player): the square motion art Apple
+     * and Tidal publish, then the community index's — whose clips come in any shape, so the caller keeps only a
+     * square one. Never Spotify's Canvas, whatever "Prefer Spotify Canvas" says: it is 9:16, and the lock screens
+     * show a square cover (iOS's may refuse a tall clip outright). Null when there is none. Never throws.
+     */
+    suspend fun lockScreenCanvasFor(song: Song): CanvasArtwork? {
+        if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
+        val title = song.title.cleaned()
+        val artist = song.artist.cleaned()
+        if (title.isBlank() || artist.isBlank()) return null
+        val album = song.albumName
+        return resolve("lock|song|${song.videoId}") {
+            firstHit(
+                { AppleMusicCanvas.search(title, artist, album) },
+                { TidalCanvas.search(title, artist, album) },
+                { CommunityCanvas.search(title, artist, album) },
+            ) { it.matches(title, artist, album) }
+        }
+    }
+
+    /**
      * A canvas already worked out for [song], without going near the network.
      *
      * Lets a caller paint what it knows before it starts waiting on anything —
@@ -131,7 +138,16 @@ object CanvasRepository {
             base = "song|${song.videoId}",
             spotifyFirst = AppSettings.prioritizeSpotifyCanvas.value,
         )
-        return lookup(key)?.artwork
+        return lookup(key)
+    }
+
+    /**
+     * Takes [artwork], found for [song] elsewhere (Preview's reel), as [song]'s answer, whichever
+     * source goes first: the player opening on it paints that clip at once, from the bytes
+     * already on disk, rather than searching again for another.
+     */
+    fun adopt(song: Song, artwork: CanvasArtwork) {
+        for (spotifyFirst in listOf(true, false)) store(cacheKey("song|${song.videoId}", spotifyFirst), artwork)
     }
 
     /**
@@ -148,7 +164,7 @@ object CanvasRepository {
         if (name.isBlank() || credit.isBlank()) return null
 
         val spotifyFirst = AppSettings.prioritizeSpotifyCanvas.value
-        return resolve(cacheKey("album|$name|$credit", spotifyFirst), withAlbum = true) {
+        return resolve(cacheKey("album|$name|$credit", spotifyFirst)) {
             if (spotifyFirst) {
                 firstHit(
                     { SpotifyCanvas.searchAlbum(name, credit) },
@@ -173,35 +189,14 @@ object CanvasRepository {
 
     private suspend fun resolve(
         key: String,
-        withAlbum: Boolean,
         lookUp: suspend () -> CanvasArtwork?,
     ): CanvasArtwork? = lock.withLock {
-        lookup(key)?.let { if (it.reusable(withAlbum)) return@withLock it.artwork }
-        val failures = SourceFailures()
-        val found = withContext(ioDispatcher + failures) { lookUp() }
-        // A miss is remembered only when every source really answered "none". One that failed (no network, a Spotify
-        // token that would not refresh, a rate limit) proves nothing: caching that as "no canvas" kept the track bare
-        // for the rest of the session, which is how the same song showed a canvas on one play and not the next.
-        if (found != null || failures.count == 0) store(key, Entry(found, withAlbum))
-        Log.d(TAG, "lookup settled: ${found?.let { "canvas via ${it.source}" } ?: "no canvas"} (withAlbum=$withAlbum, failed sources=${failures.count})")
+        lookup(key)?.let { return@withLock it }
+        val found = withContext(ioDispatcher) { lookUp() }
+        if (found != null) store(key, found)
+        Log.d(TAG, "lookup settled: ${found?.let { "canvas via ${it.source}" } ?: "no canvas"}")
         found
     }
-
-    /** Counts the sources of one lookup that threw rather than answered, so [resolve] knows whether a miss is real. */
-    private class SourceFailures : kotlin.coroutines.AbstractCoroutineContextElement(SourceFailures) {
-        companion object Key : kotlin.coroutines.CoroutineContext.Key<SourceFailures>
-        var count = 0
-    }
-
-    /**
-     * Whether this answer can stand in for a lookup that now knows [withAlbum].
-     *
-     * A hit is a hit — the album could only have confirmed it. A miss stands
-     * too, unless it was reached blind and there is now an album name to try,
-     * which is the one case worth spending a second round of requests on.
-     */
-    private fun Entry.reusable(withAlbum: Boolean): Boolean =
-        artwork != null || this.withAlbum || !withAlbum
 
     /**
      * The first source that answers with something that survives [accept].
@@ -217,15 +212,9 @@ object CanvasRepository {
     ): CanvasArtwork? {
         for ((index, source) in sources.withIndex()) {
             Log.d(TAG, "trying source #$index")
-            val found = try {
-                source()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d(TAG, "source failed: ${e.message}")
-                currentCoroutineContext()[SourceFailures]?.let { it.count++ }
-                null
-            }
+            val found = runCatching { source() }
+                .onFailure { Log.d(TAG, "source failed: ${it.message}") }
+                .getOrNull()
             if (found == null) {
                 Log.d(TAG, "source #$index: no canvas")
                 continue

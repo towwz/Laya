@@ -497,6 +497,8 @@
     <string name="pipeline_dsp">DSP</string>
     <string name="pipeline_output_device">Output Device</string>
     <string name="pipeline_source">Source</string>
+    <string name="pipeline_upgrade">Upgrade</string>
+    <string name="pipeline_upgrade_not_used">Not used: %1$s</string>
     <string name="pipeline_format">Format</string>
     <string name="pipeline_bit_depth">Bit Depth</string>
     <string name="pipeline_sample_rate">Sample Rate</string>
@@ -1216,6 +1218,8 @@
     <string name="song_info_views">Plays / views</string>
     <string name="song_info_likes">Likes</string>
     <string name="song_info_comments">Comments</string>
+    <string name="song_info_genre">Genre</string>
+    <string name="song_info_file">File</string>
     <string name="song_info_unavailable">Not available</string>
     <string name="song_info_error">Some information could not be loaded.</string>
     <string name="song_info_retry">Retry</string>
@@ -1280,7 +1284,7 @@
     <string name="lossless_verified_toast">%1$s verified</string>
     <string name="lossless_verify_failed">Verification failed</string>
     <string name="lossless_verify_unreachable">Verification service unreachable</string>
-    <string name="lossless_verify_expired_notice">%1$s verification expired. Turn it on again in Sources to keep lossless.</string>
+    <string name="lossless_verify_expired_notice">%1$s needs verifying again. Turn it on again in Sources to keep lossless.</string>
     <string name="lossless_verify_expired">Verification expired · turn on again</string>
     <string name="lossless_verified_until">Verified · until %1$s</string>
     <string name="best_part_description">Skip to the best part</string>
@@ -1332,4 +1336,39 @@
     <string name="crop_photo">Crop photo</string>
     <string name="add_songs">Add songs</string>
     <string name="search_for_songs">Search for songs</string>
+    <string name="tile_playback">Play or Pause</string>
+    <string name="tile_playing">Playing</string>
+    <string name="tile_paused">Paused</string>
+    <!-- Laya Connect (docs/CONNECT.md) -->
+    <string name="connect_title" translatable="false">Laya Connect</string>
+    <string name="connect_setting_subtitle">Hand playback between this phone and Laya on your computer. Devices on the same Wi-Fi network can find this phone; pairing needs your approval here.</string>
+    <string name="connect_turn_on">Turn on Laya Connect</string>
+    <string name="connect_choose_device">Play on another device</string>
+    <string name="connect_this_device">This phone</string>
+    <string name="connect_playing_here">Playing here</string>
+    <string name="connect_bring_here">Tap to move playback here from %1$s</string>
+    <string name="connect_start_failed">Laya Connect couldn\'t start on this network.</string>
+    <string name="connect_searching">Looking for Laya on this network…</string>
+    <string name="connect_offline">Not on this network</string>
+    <string name="connect_paused">Paused · %1$s</string>
+    <string name="connect_tap_to_play">Tap to play there</string>
+    <string name="connect_tap_to_pair">Tap to pair</string>
+    <string name="connect_forget">Forget</string>
+    <string name="connect_pair_incoming">%1$s wants to connect</string>
+    <string name="connect_pair_outgoing">Pairing with %1$s</string>
+    <string name="connect_pair_incoming_hint">Check that the other device shows the same code, then accept.</string>
+    <string name="connect_pair_outgoing_hint">Check that %1$s shows the same code and accept there.</string>
+    <string name="connect_accept">Accept</string>
+    <string name="connect_decline">Decline</string>
+    <string name="connect_moved_to">Playing on %1$s</string>
+    <string name="connect_moved_here">Moved from %1$s</string>
+    <string name="connect_failed" translatable="false">%1$s: %2$s</string>
+    <string name="connect_reason_busy">The other device is busy with another handoff.</string>
+    <string name="connect_reason_declined">Pairing was declined.</string>
+    <string name="connect_reason_timeout">The other device did not answer in time.</string>
+    <string name="connect_reason_nothing">Nothing is playing.</string>
+    <string name="connect_reason_local">Files on this device can\'t be played elsewhere.</string>
+    <string name="connect_reason_party">Not available during Listen Together.</string>
+    <string name="connect_reason_version">Update Laya on both devices.</string>
+    <string name="connect_reason_unavailable">Couldn\'t reach the other device.</string>
 </resources>

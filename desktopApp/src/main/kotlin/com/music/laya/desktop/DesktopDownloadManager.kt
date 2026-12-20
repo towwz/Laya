@@ -1,7 +1,14 @@
 package com.music.laya.desktop
 
 import com.music.laya.data.YtMusicRepository
+import com.music.laya.data.lyrics.LyricLine
+import com.music.laya.data.lyrics.SavedLyrics
 import com.music.laya.data.model.Song
+import com.music.laya.data.model.artworkAt
+import com.music.laya.download.FileTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okio.Path.Companion.toOkioPath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.currentCoroutineContext
@@ -108,6 +115,34 @@ object DesktopDownloadManager {
             if (job != null) activeJobs.remove(song.videoId, job)
         }
     }
+
+    /** The cover for a download's tags: the large rendition of the track's artwork, or null. */
+    private fun cover(track: Song): ByteArray? {
+        val url = (track.artworkAt(1200) ?: track.thumbnailUrl)?.takeIf { it.startsWith("http") } ?: return null
+        return runCatching {
+            DesktopDownloadHttp.client.newCall(DesktopDownloadHttp.request(url, DOWNLOAD_USER_AGENT, emptyMap())).execute().use {
+                if (it.isSuccessful) it.body.bytes().takeIf { b -> b.isNotEmpty() } else null
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Writes [lines] into [videoId]'s download in place of its lyrics, keeping its cover: a provider picked for it
+     * in the player. Only this app's own downloads — a local folder's tags are the listener's. Never the playing
+     * song's; see [SavedLyrics.flush].
+     */
+    suspend fun rewriteLyrics(videoId: String, lines: List<LyricLine>) {
+        val song = DesktopPersistence().downloads().firstOrNull { it.videoId == videoId } ?: return
+        val file = savedFile(song) ?: return
+        val text = SavedLyrics.tagText(lines) ?: return
+        withContext(Dispatchers.IO) {
+            FileTags.write(file.toOkioPath(), song.title, song.artist, song.albumName, text.first, text.second, cover = null)
+        }
+    }
+
+    /** Whether [song] plays from a file of this app's: a download, played from it or not. */
+    fun isDownloaded(song: Song): Boolean =
+        song.localPath != null || DesktopPersistence().downloads().any { it.videoId == song.videoId && isSaved(it) }
 
     fun cancel(videoId: String) {
         activeJobs[videoId]?.cancel(CancellationException("Download cancelled"))

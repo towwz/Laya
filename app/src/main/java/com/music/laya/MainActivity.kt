@@ -99,6 +99,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -195,6 +196,7 @@ import com.music.laya.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.laya.data.spotify.libraryPlaylists
 import com.music.laya.data.spotify.SpotifyAccount
 import com.music.laya.data.spotify.SpotifyLibrary
+import com.music.laya.data.spotify.SpotifyImporter
 import com.music.laya.playback.AudioCache
 import com.music.laya.playback.LinkRequest
 import com.music.laya.playback.MusicLink
@@ -253,6 +255,8 @@ import com.music.laya.playback.removeQueueEntries
 import com.music.laya.playback.undoQueueRemoval
 import com.music.laya.ui.MainViewModel
 import com.music.laya.ui.asUserPlaylist
+import com.music.laya.ui.isDeviceFile
+import com.music.laya.ui.isOnDevice
 import com.music.laya.ui.isSpotify
 import com.music.laya.ui.pageId
 import com.music.laya.ui.SearchSource
@@ -283,6 +287,9 @@ import com.music.laya.ui.screens.SegmentedControl
 import com.music.laya.ui.components.SearchField
 import com.music.laya.sharedui.resources.Res as SharedRes
 import com.music.laya.sharedui.resources.search_hint
+import com.music.laya.sharedui.resources.this_device
+import com.music.laya.sharedui.resources.preview
+import com.music.laya.sharedui.resources.ic_preview
 import com.music.laya.sharedui.resources.search_addons_hint
 import com.music.laya.sharedui.resources.search_library_hint
 import com.music.laya.ui.components.TopBarDownloadButton
@@ -393,6 +400,7 @@ class MainActivity : AppCompatActivity() {
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time LayaApp first reads it.
         PlayerDeepLink.consume(intent)
+        com.music.laya.widget.PreviewLink.consume(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
@@ -462,6 +470,8 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    // Laya Connect's pairing prompt and device picker, over whatever is showing.
+                    com.music.laya.connect.AndroidConnectOverlay()
                     // Over the app rather than in its place, so nothing in it is torn down
                     // and it is all still there on the way back out of the window.
                     val inPictureInPicture by com.music.laya.ui.player.VideoPictureInPicture.active
@@ -535,6 +545,7 @@ class MainActivity : AppCompatActivity() {
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
         PlayerDeepLink.consume(intent)
+        com.music.laya.widget.PreviewLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
         com.music.laya.recognition.RecognitionLink.consume(intent)
@@ -646,6 +657,21 @@ private fun LayaApp(
     var replayLandingPage by rememberSaveable { mutableStateOf(ReplayStoryPage.INTRO) }
     var replayStory by rememberSaveable { mutableStateOf<ReplayStoryPage?>(null) }
     var showReplayShare by rememberSaveable { mutableStateOf(false) }
+    // Preview's feed of previews, drawn over the whole window like a story.
+    var previewOpen by rememberSaveable { mutableStateOf(false) }
+    // An artist opened from Preview: how deep the page stack was then, so backing out of it lands
+    // in Preview again rather than on whatever was under it. -1: not opened from Preview.
+    var previewReturnDepth by rememberSaveable { mutableStateOf(-1) }
+    // The Preview Quick Settings tile: spent by being served, as PlayerDeepLink is.
+    val openPreviewRequested by com.music.laya.widget.PreviewLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(openPreviewRequested) {
+        if (openPreviewRequested) {
+            showNowPlaying = false
+            // Preview taken off the bar is off everywhere: the tile opens nothing.
+            if (AppSettings.navPreview.value) previewOpen = true
+            com.music.laya.widget.PreviewLink.handled()
+        }
+    }
     /** Which story card the share sheet is for, or null for the whole Replay. */
     var replaySharePage by rememberSaveable { mutableStateOf<ReplayStoryPage?>(null) }
     var showSpotifyCanvasAuth by remember { mutableStateOf(false) }
@@ -659,7 +685,11 @@ private fun LayaApp(
     var confirmJioSaavn by remember { mutableStateOf(false) }
     var editingPartyServer by remember { mutableStateOf(false) }
     var editingSignatureApi by remember { mutableStateOf(false) }
-    var detailActiveShelf by remember { mutableStateOf<HomeShelf?>(null) }
+    // Each release page's open "Show all" shelf, by browse id: an album opened
+    // from an artist's shelf grid sits over the artist page, and Back has to
+    // find that grid still open (issue #106). One shared value was cleared on
+    // every page change, which closed the grid and lost its scroll with it.
+    val detailActiveShelves = remember { mutableStateMapOf<String, HomeShelf>() }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
@@ -807,6 +837,9 @@ private fun LayaApp(
     val topDetail = detailStack.lastOrNull()
     /** The release page on screen, or null when a route or a tab is. */
     val detail = topDetail?.takeIf { visibleEntry == null }
+    /** The "Show all" shelf open on the release page on screen. */
+    val detailActiveShelf = detail?.browseId?.let { detailActiveShelves[it] }
+    fun closeDetailShelf() { detail?.browseId?.let(detailActiveShelves::remove) }
     // The reorder list lives on its playlist's page; leaving that page by any
     // route — Back, a tab, another page over it — puts the list away with it.
     LaunchedEffect(detail?.browseId) {
@@ -814,7 +847,7 @@ private fun LayaApp(
     }
 
     SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !previewOpen && !onboardingVisible,
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -949,12 +982,17 @@ private fun LayaApp(
     val spotifyLikes = spotifyConnected && spotifyProfile != null &&
         AppSettings.spotifyLikeSync.collectAsStateWithLifecycle().value
     val spotifyPlaylists by SpotifyAccount.playlists.collectAsStateWithLifecycle()
-    // YouTube's first, then the Spotify ones this account may add to (its own and Liked Songs).
-    val pickerPlaylists = remember(playlists, spotifyPlaylists, spotifyProfile) {
-        playlists + spotifyPlaylists.filter(SpotifyAccount::owns).map { it.asUserPlaylist() }
+    val localPlaylists by com.music.laya.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    // YouTube's first, then the Spotify ones this account may add to (its own and Liked Songs),
+    // then the ones kept on this device.
+    val pickerPlaylists = remember(playlists, spotifyPlaylists, spotifyProfile, localPlaylists) {
+        playlists + spotifyPlaylists.filter(SpotifyAccount::owns).map { it.asUserPlaylist() } +
+            localPlaylists.map { it.asUserPlaylist() }
     }
+    // A file off this device can only go in a playlist kept on it.
+    fun playlistsFor(songs: List<Song>) =
+        if (songs.any { it.isDeviceFile }) pickerPlaylists.filter { it.isOnDevice } else pickerPlaylists
 
-    LaunchedEffect(topDetail?.browseId) { detailActiveShelf = null }
 
     // The Downloads page is a snapshot of the folder, taken when it was opened.
     // Saving a track or deleting one while it is on screen changes what belongs
@@ -980,7 +1018,6 @@ private fun LayaApp(
     }
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
-    val localPlaylists by com.music.laya.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
@@ -998,7 +1035,7 @@ private fun LayaApp(
     val downloadIdFor: (String?) -> String? = { id ->
         id?.let { Downloads.recordIdOf(it) ?: it }?.takeIf { it in savedCollections }
     }
-    LaunchedEffect(savedDownloads, savedCollections, topDetail?.browseId) {
+    LaunchedEffect(savedDownloads, savedCollections, localPlaylists, topDetail?.browseId) {
         val openPage = topDetail ?: return@LaunchedEffect
         val open = openPage.browseId
         // A downloaded playlist's page is a snapshot of the same folder and goes
@@ -1274,6 +1311,7 @@ private fun LayaApp(
         val open = detailStack.mapTo(HashSet()) { it.browseId }
         detailListStates.keys.retainAll(open)
         localFolderStates.keys.retainAll(open)
+        detailActiveShelves.keys.retainAll(open)
     }
     // Each pushed page's saved state (see the page switcher below), held while
     // the page is on the stack and dropped as it leaves it, so the next visit
@@ -1282,6 +1320,14 @@ private fun LayaApp(
     val pageKeysSeen = remember { mutableSetOf<String>() }
     val livePageKeys = navigator.entries.map { AppDestination.Route(it).key } +
         detailStack.map { AppDestination.Release(it.browseId).key }
+    fun tabStateKey(tab: AppDestination.Tab): String =
+        selectedMoodGenre?.takeIf { tab.index == TAB_EXPLORE }?.let { "${tab.key}:${it.browseId}" } ?: tab.key
+    // A genre page left for Explore's list is done with: the next visit starts fresh.
+    var moodPageKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedMoodGenre?.browseId) {
+        moodPageKey?.let(pageStates::removeState)
+        moodPageKey = selectedMoodGenre?.let { tabStateKey(AppDestination.Tab(TAB_EXPLORE)) }
+    }
     LaunchedEffect(livePageKeys) {
         val gone = pageKeysSeen.filter { it !in livePageKeys }
         gone.forEach(pageStates::removeState)
@@ -1321,6 +1367,23 @@ private fun LayaApp(
             BottomTab(libraryLabel, LayaIcons.TabLibrary),
             BottomTab(searchLabel, LayaIcons.TabSearch),
         )
+    }
+    val previewLabel = org.jetbrains.compose.resources.stringResource(SharedRes.string.preview)
+    val previewIcon = org.jetbrains.compose.resources.vectorResource(SharedRes.drawable.ic_preview)
+    val navPreview by AppSettings.navPreview.collectAsStateWithLifecycle()
+    val navExplore by AppSettings.navExplore.collectAsStateWithLifecycle()
+    val navRadio by AppSettings.navRadio.collectAsStateWithLifecycle()
+    val hiddenTabs = setOfNotNull(TAB_EXPLORE.takeUnless { navExplore }, TAB_RADIO.takeUnless { navRadio })
+    val previewBar = remember(tabs, previewLabel, previewIcon, navPreview, hiddenTabs) {
+        com.music.laya.ui.components.PreviewInBar(tabs, BottomTab(previewLabel, previewIcon), navPreview, hiddenTabs)
+    }
+    // A tab taken off the bar while open: back to Home. Preview taken off: closed, and nothing left running.
+    LaunchedEffect(hiddenTabs) { if (selectedTab in hiddenTabs) selectedTab = TAB_HOME }
+    LaunchedEffect(navPreview) {
+        if (!navPreview) {
+            previewOpen = false
+            com.music.laya.ui.screens.stopPreviewWork()
+        }
     }
 
     val scope = rememberCoroutineScope()
@@ -2091,6 +2154,17 @@ private fun LayaApp(
                     )
                 }
             }
+            is LinkRequest.SpotifyTrack -> {
+                // Spotify's id names the song; its public page gives the title and artist to find it by.
+                val song = runCatching {
+                    SpotifyImporter.matchTrack(SpotifyImporter.fetchTrack(request.trackId))
+                }.getOrNull()
+                if (song == null) {
+                    Toast.makeText(context, context.getString(R.string.couldnt_open_link), Toast.LENGTH_SHORT).show()
+                } else {
+                    playRadio(song, QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId))
+                }
+            }
             is LinkRequest.Page -> {
                 dismissPlayer()
                 // Titled by the page itself once it lands — a link carries a
@@ -2859,6 +2933,14 @@ private fun LayaApp(
         if (!(onSettings && com.music.laya.ui.screens.SettingsPages.closePage())) {
             if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
         }
+        if (previewReturnDepth >= 0 && viewModel.detailStack.value.size <= previewReturnDepth) {
+            previewReturnDepth = -1
+            previewOpen = true
+        }
+    }
+    // Left some other way (a tab tapped, the stack cleared): no return to Preview later.
+    LaunchedEffect(detailStack.size) {
+        if (previewReturnDepth >= 0 && detailStack.size <= previewReturnDepth) previewReturnDepth = -1
     }
 
     Box(
@@ -2877,7 +2959,7 @@ private fun LayaApp(
         BackHandler(enabled = canGoBack, onBack = goBack)
         // An artist page's shelf opened in place: back folds it before it
         // leaves the page. Only while that page is the one on screen.
-        BackHandler(enabled = detail != null && detailActiveShelf != null) { detailActiveShelf = null }
+        BackHandler(enabled = detail != null && detailActiveShelf != null) { closeDetailShelf() }
         // Replay's stories and its share sheet are drawn over everything, and
         // unwind in the order they were opened. Only while there is a summary
         // to draw them from — otherwise back would spend a step closing
@@ -3286,7 +3368,8 @@ private fun LayaApp(
                                 val ownedNow by viewModel.playlistOwned.collectAsStateWithLifecycle()
                                 // Its own playlist, on YouTube Music or Spotify (Liked Songs is filled by hearts instead).
                                 val canAddSongs = page.type == BrowseType.PLAYLIST &&
-                                    (signedIn && ownedNow[page.browseId] == true ||
+                                    (com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(page.browseId) != null ||
+                                        signedIn && ownedNow[page.browseId] == true ||
                                         page.browseId != SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID &&
                                         SpotifyAccount.ownsPage(page.browseId))
                                 DetailScreen(
@@ -3294,8 +3377,11 @@ private fun LayaApp(
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
                                     listState = pageDetailListState,
-                                    activeShelf = detailActiveShelf,
-                                    onActiveShelfChange = { detailActiveShelf = it },
+                                    activeShelf = detailActiveShelves[page.browseId],
+                                    onActiveShelfChange = { shelf ->
+                                        if (shelf == null) detailActiveShelves.remove(page.browseId)
+                                        else detailActiveShelves[page.browseId] = shelf
+                                    },
                                     // Album/playlist playback hands the page snapshot to
                                     // the service, which then owns continuation loading.
                                     onSongClick = ::playDetailSongs,
@@ -3308,6 +3394,12 @@ private fun LayaApp(
                                             // which track leads it.
                                             QueueShuffle.enableForNextQueue()
                                             playDetailSongs(songs, songs.indices.random())
+                                        }
+                                    },
+                                    onPlay = { songs ->
+                                        if (songs.isNotEmpty()) {
+                                            QueueShuffle.disableForNextQueue()
+                                            playDetailSongs(songs, 0)
                                         }
                                     },
                                     onSectionItemClick = { item ->
@@ -3392,6 +3484,8 @@ private fun LayaApp(
                                     state = homeState,
                                     customizable = true,
                                     onSpotifySignIn = { showSpotifyLogin = true },
+                                    // Off the bar, off Home too: no card, and Home doesn't warm the reel.
+                                    onPreview = if (navPreview) ({ previewOpen = true }) else null,
                                     libraryPlaylists = (libraryState as? UiState.Success)?.data?.shelves.orEmpty().libraryPlaylists(),
                                     listState = homeListState,
                                     currentSong = player.song,
@@ -3719,9 +3813,13 @@ private fun LayaApp(
                         // A pushed page keeps its saved state — a scroll position,
                         // a search typed into Settings — for as long as it is on
                         // the stack, so coming back to it finds it as it was left.
-                        // Tabs keep theirs hoisted above, as they always have.
+                        // Tabs keep their vertical list states hoisted above; their
+                        // own provider holds the rest — chiefly each horizontal
+                        // shelf row's offset — while a release page covers the tab
+                        // (issue #106). A genre page under Explore is a page of
+                        // its own, so one genre's rows never restore into another's.
                         if (destination is AppDestination.Tab) {
-                            pageContent()
+                            pageStates.SaveableStateProvider(tabStateKey(destination), pageContent)
                         } else {
                             pageKeysSeen += key
                             pageStates.SaveableStateProvider(key, pageContent)
@@ -3819,7 +3917,7 @@ private fun LayaApp(
                     // The same step the back gesture takes — see [goBack] —
                     // offered on anything pushed over a tab.
                     onBack = when {
-                        detail != null && detailActiveShelf != null -> ({ detailActiveShelf = null })
+                        detail != null && detailActiveShelf != null -> ({ closeDetailShelf() })
                         route != null || detail != null || selectedMoodGenre != null -> goBack
                         else -> null
                     },
@@ -4178,9 +4276,9 @@ private fun LayaApp(
                     // and the pair folds together on scroll. See [GlassNavBar].
                     CompositionLocalProvider(LocalMiniAutoMixArtwork provides miniAutoMixArtwork) {
                     GlassNavBar(
-                        tabs = tabs,
-                        selectedIndex = selectedTab,
-                        onTabSelected = onTabSelected,
+                        tabs = previewBar.barTabs,
+                        selectedIndex = previewBar.barIndex(selectedTab),
+                        onTabSelected = { previewBar.select(it, onTabSelected) { previewOpen = true } },
                         scrollConnection = navBarScroll,
                         song = player.song,
                         isPlaying = player.isPlaying,
@@ -4244,10 +4342,10 @@ private fun LayaApp(
                         Spacer(Modifier.height(8.dp))
                     }
                     FloatingBottomBar(
-                        tabs = tabs,
-                        selectedIndex = selectedTab,
+                        tabs = previewBar.barTabs,
+                        selectedIndex = previewBar.barIndex(selectedTab),
                         hazeState = hazeState,
-                        onTabSelected = onTabSelected,
+                        onTabSelected = { previewBar.select(it, onTabSelected) { previewOpen = true } },
                     )
                 }
             }
@@ -4405,6 +4503,62 @@ private fun LayaApp(
                     paused = showReplayShare,
                 )
             }
+        }
+
+        // ---- Preview ----
+        // Over everything, as the stories above are: a reel is the whole window.
+        if (previewOpen && navPreview) {
+            val previewSource = QueueSource(
+                org.jetbrains.compose.resources.stringResource(SharedRes.string.preview),
+                PlaybackSourceType.HOME,
+            )
+            // The clips play on their own player; the app's own stops for them.
+            LaunchedEffect(Unit) { controller?.pause() }
+            com.music.laya.ui.screens.PreviewScreen(
+                shelves = (homeState as? UiState.Success)?.data.orEmpty(),
+                clips = remember { com.music.laya.ui.player.AndroidClipPlayer(context) },
+                appPlaying = player.isPlaying,
+                onPauseApp = { controller?.pause() },
+                likeStatuses = likeStatuses,
+                onPlayFull = { song ->
+                    previewOpen = false
+                    playRadio(song, previewSource)
+                },
+                onToggleLike = { viewModel.toggleLike(it.videoId) },
+                onAddToPlaylist = { song ->
+                    viewModel.loadPlaylists()
+                    playlistTarget = song
+                },
+                onShare = { song ->
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.videoId}")
+                            },
+                            song.title,
+                        ),
+                    )
+                },
+                onMore = openSongMenu,
+                onOpenArtist = { id, name ->
+                    // Preview stays up until there is a page to show, and back from it returns here.
+                    val open = { browseId: String ->
+                        previewReturnDepth = viewModel.detailStack.value.size
+                        previewOpen = false
+                        viewModel.openDetail(browseId, name, context.getString(R.string.artist), null, BrowseType.ARTIST)
+                    }
+                    if (id != null) {
+                        open(id)
+                    } else {
+                        scope.launch {
+                            YtMusicRepository.findArtistPageId(name).getOrNull()?.let(open)
+                                ?: Toast.makeText(context, context.getString(R.string.couldnt_find, name), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onClose = { previewOpen = false },
+            )
         }
 
         // ---- Share the Replay ----
@@ -4567,7 +4721,14 @@ private fun LayaApp(
                         songActions = null
                         viewModel.removeFromPlaylist(it.pageId, song)
                     }
-                },
+                } ?: detail?.browseId
+                    ?.takeIf { !fromPlayer && com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(it) != null }
+                    ?.let { id ->
+                        {
+                            songActions = null
+                            com.music.laya.data.spotify.LocalPlaylistStore.removeSong(id, song.videoId)
+                        }
+                    },
                 onRemoveFromHistory = if (menuFromHistory && YtMusicRepository.canRemoveFromHistory(song.videoId)) {
                     {
                         songActions = null
@@ -4765,7 +4926,7 @@ private fun LayaApp(
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
                 PlaylistPickerSheet(
-                    playlists = pickerPlaylists,
+                    playlists = playlistsFor(songs),
                     loading = playlistsLoading,
                     song = songs.singleOrNull(),
                     onAdd = { picked ->
@@ -4780,6 +4941,11 @@ private fun LayaApp(
                         viewModel.createSpotifyPlaylist(title, public, cover, songs)
                         dismiss()
                     }) else null,
+                    onCreateLocal = { title ->
+                        viewModel.createDevicePlaylist(title, songs.distinctBy { it.videoId })
+                        dismiss()
+                    },
+                    youtube = signedIn,
                 )
             }
         }
@@ -4795,7 +4961,7 @@ private fun LayaApp(
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
                 PlaylistPickerSheet(
-                    playlists = pickerPlaylists,
+                    playlists = playlistsFor(listOfNotNull(target)),
                     loading = playlistsLoading,
                     song = target,
                     startCreating = target == null,
@@ -4813,6 +4979,11 @@ private fun LayaApp(
                         viewModel.createSpotifyPlaylist(title, public, cover, listOfNotNull(target))
                         dismiss()
                     }) else null,
+                    onCreateLocal = { title ->
+                        viewModel.createDevicePlaylist(title, listOfNotNull(target))
+                        dismiss()
+                    },
+                    youtube = signedIn,
                 )
             }
         }
@@ -4821,13 +4992,23 @@ private fun LayaApp(
             val page = detailStack.lastOrNull { it.browseId == browseId }
             AddSongsDialog(
                 browseId = browseId,
-                alreadyIn = (page?.songs as? UiState.Success)?.data.orEmpty().mapTo(HashSet()) { it.videoId },
+                alreadyIn = (page?.songs as? UiState.Success)?.data.orEmpty().flatMapTo(HashSet()) { listOfNotNull(it.videoId, it.setVideoId) },
                 title = stringResource(R.string.add_songs),
                 placeholder = stringResource(R.string.search_for_songs),
                 doneLabel = stringResource(R.string.done),
                 onAdded = { song, rowId -> viewModel.songAddedToPage(browseId, song, rowId) },
                 onDismiss = { addingSongsTo = null },
                 artwork = { url, modifier -> coil3.compose.AsyncImage(model = url, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = modifier) },
+                // A playlist kept on this phone: its files first, and every song goes in the phone's store.
+                device = com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let {
+                    com.music.laya.ui.addsongs.DeviceSongs(
+                        tabLabel = org.jetbrains.compose.resources.stringResource(SharedRes.string.this_device),
+                        searchTabLabel = stringResource(R.string.youtube_music),
+                        emptyLabel = stringResource(R.string.no_local_audio_found),
+                        load = { runCatching { LocalMediaRepository.getLocalMusic(context) }.getOrDefault(emptyList()) },
+                        add = { song -> com.music.laya.data.spotify.LocalPlaylistStore.addSongs(browseId, listOf(song))?.let { "" } },
+                    )
+                },
             )
         }
 
@@ -4928,7 +5109,11 @@ private fun LayaApp(
                 startRenaming = browseRenameInSheet,
                 onPlayNext = act(playSongsNext),
                 onAddToQueue = act(addSongsToQueue),
-                onPlay = act { songs -> play(songs, 0) }.takeIf { target.fromCard },
+                onPlay = act { songs ->
+                    // In order, as a release page's Play: shuffle left on would reorder it (#97).
+                    QueueShuffle.disableForNextQueue()
+                    play(songs, 0)
+                }.takeIf { target.fromCard },
                 onShuffle = act { songs ->
                     // As on a release page: shuffle goes on before the queue
                     // is built, so it is built shuffled rather than played
@@ -5014,18 +5199,37 @@ private fun LayaApp(
                     {
                         browseActions = null
                         // Filled from its own page, so each song shows up there as it's added.
-                        if (detail?.browseId != p.browseId) {
-                            viewModel.openDetail(p.browseId, p.title, p.subtitle, p.thumbnailUrl, BrowseType.PLAYLIST)
+                        if (detail?.browseId != p.pageId) {
+                            viewModel.openDetail(p.pageId, p.title, p.subtitle, p.thumbnailUrl, BrowseType.PLAYLIST)
                         }
-                        addingSongsTo = p.browseId
+                        addingSongsTo = p.pageId
                     }
-                },
+                } ?: target.browseId
+                    // A playlist kept on this device fills without an account.
+                    ?.takeIf { com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(it) != null }
+                    ?.let { id ->
+                        {
+                            browseActions = null
+                            if (detail?.browseId != id) {
+                                viewModel.openDetail(id, target.title, target.subtitle, target.thumbnailUrl, BrowseType.PLAYLIST)
+                            }
+                            addingSongsTo = id
+                        }
+                    },
                 onRename = playlist?.let { p ->
                     { name: String ->
                         browseActions = null
                         viewModel.renamePlaylist(p, name)
                     }
-                },
+                } ?: target.browseId
+                    // A playlist kept on this device renames without an account.
+                    ?.takeIf { com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(it) != null }
+                    ?.let { id ->
+                        { name: String ->
+                            browseActions = null
+                            com.music.laya.data.spotify.LocalPlaylistStore.renamePlaylist(id, name)
+                        }
+                    },
                 onReorder = playlist?.takeUnless { it.isSpotify }?.let { p ->
                     {
                         browseActions = null
@@ -5058,7 +5262,16 @@ private fun LayaApp(
                         browseActions = null
                         viewModel.deletePlaylist(p)
                     }
-                },
+                } ?: target.browseId
+                    // A playlist kept on this device needs no account to delete.
+                    ?.takeIf { com.music.laya.data.spotify.LocalPlaylistStore.getPlaylist(it) != null }
+                    ?.let { id ->
+                        {
+                            browseActions = null
+                            com.music.laya.data.spotify.LocalPlaylistStore.deletePlaylist(id)
+                            if (detail?.browseId == id) viewModel.closeDetail()
+                        }
+                    },
                 onDeleteDownload = target.downloadId?.let { id ->
                     {
                         browseActions = null

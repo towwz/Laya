@@ -24,9 +24,18 @@ internal object DesktopTrackMatcher {
 
     fun best(candidates: List<Song>, target: Song): Song? = ranked(candidates, target).firstOrNull()
 
-    /** Every candidate that is the same recording, most confident first. */
-    fun ranked(candidates: List<Song>, target: Song): List<Song> = candidates
-        .mapNotNull { candidate -> score(candidate, target)?.let { candidate to it } }
+    /**
+     * Every candidate that is the same recording, most confident first.
+     *
+     * [creditsByRuntime] lets a runtime agreeing to the second vouch for credits that name nobody in
+     * common — for Tidal and Qobuz only, see [score]. Elsewhere (JioSaavn, addons) the same title
+     * under another artist at the same length is a real cover often enough that it stays refused.
+     */
+    fun ranked(candidates: List<Song>, target: Song, creditsByRuntime: Boolean = false): List<Song> = candidates
+        .mapNotNull { candidate -> score(candidate, target, creditsByRuntime)?.let { candidate to it } }
+        // A row let in on runtime alone is a last resort: with any properly credited row in hand,
+        // it is not opened at all.
+        .let { scored -> scored.filter { it.second >= 100 }.ifEmpty { scored } }
         .sortedByDescending { it.second }
         .map { it.first }
 
@@ -59,7 +68,7 @@ internal object DesktopTrackMatcher {
     internal fun primaryArtist(artist: String): String =
         artist.lowercase(Locale.ROOT).split(ARTIST_SEPARATOR).firstOrNull()?.trim().orEmpty()
 
-    private fun score(candidate: Song, target: Song): Int? {
+    private fun score(candidate: Song, target: Song, creditsByRuntime: Boolean): Int? {
         val wanted = parseTitle(target.title, target.artist)
         val got = parseTitle(candidate.title, candidate.artist)
         if (wanted.core.isEmpty() || got.core.isEmpty()) return null
@@ -75,6 +84,7 @@ internal object DesktopTrackMatcher {
         val candidateDuration = candidate.durationMillis().takeIf { it > 0L }
         val artistsAgree = targetArtists.isEmpty() || candidateArtists.isEmpty() ||
             targetArtists.any { wanted -> candidateArtists.any { got -> sameArtist(wanted, got) } }
+        var crossScript = false
         if (!artistsAgree) {
             // A credit YouTube Music localised into Hangul or kana against the catalogue's Latin
             // one — "녹황색사회" against "Ryokuoushoku Shakai" — cannot be compared, only told apart
@@ -82,11 +92,16 @@ internal object DesktopTrackMatcher {
             // Latin title is not ("NO PAIN" by 실리카겔 is not Marcus King's). One way only: a
             // Latin credit against a catalogue's kana one is a cover more often than not
             // ("青春コンプレックス" by 北澤ゆうほ is not kessoku band's).
-            val crossScript = nonLatinOnly(targetArtists) && latinOnly(candidateArtists) &&
+            crossScript = nonLatinOnly(targetArtists) && latinOnly(candidateArtists) &&
                 wanted.core.any { it.code > 127 && it.isLetter() } &&
                 wantedDuration != null && candidateDuration != null &&
                 abs(wantedDuration - candidateDuration) <= CROSS_SCRIPT_TOLERANCE_MS
-            if (!crossScript) return null
+            // Credits that name nobody in common are otherwise also how one artist reads in two scripts
+            // the other way round: YouTube Music in Korean credits 혁오, Tidal and Qobuz credit HYUKOH.
+            // For Tidal/Qobuz ([creditsByRuntime]) the same exact title at a runtime agreeing to the
+            // second is the same master, as the phone's TrackMatcher (CREDIT_OVERRIDE_SEC) has it.
+            val byRuntime = creditsByRuntime && !target.isVideo && withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC)
+            if (!crossScript && !byRuntime) return null
         }
 
         if (wantedDuration != null && candidateDuration != null &&
@@ -94,6 +109,7 @@ internal object DesktopTrackMatcher {
         ) return null
 
         val artistScore = when {
+            !artistsAgree && !crossScript -> -30
             !artistsAgree -> 0
             targetArtists.isEmpty() || candidateArtists.isEmpty() -> 0
             targetArtists == candidateArtists -> 30
@@ -260,4 +276,7 @@ internal object DesktopTrackMatcher {
 
     private const val DURATION_TOLERANCE_MS = 30_000L
     private const val CROSS_SCRIPT_TOLERANCE_MS = 2_000L
+
+    /** How exactly two runtimes must agree to vouch for credits that disagree. */
+    private const val CREDIT_OVERRIDE_SEC = 2
 }

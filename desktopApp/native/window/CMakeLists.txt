@@ -48,3 +48,20 @@ target_link_libraries(laya_notify PRIVATE ole32 shell32 shlwapi propsys uuid run
 if(MINGW)
     target_link_options(laya_notify PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# Taskbar thumbnail buttons (native/taskbar/laya_taskbar_win.cpp): Previous / Play-Pause / Next under
+# the window's preview, through ITaskbarList3. JNI, like laya_window; plain Win32 and COM.
+add_library(laya_taskbar SHARED ../taskbar/laya_taskbar_win.cpp)
+set_target_properties(laya_taskbar PROPERTIES PREFIX "")
+if(DEFINED ENV{JAVA_HOME})
+    target_include_directories(laya_taskbar PRIVATE $ENV{JAVA_HOME}/include $ENV{JAVA_HOME}/include/win32)
+else()
+    target_include_directories(laya_taskbar PRIVATE ${JNI_INCLUDE_DIRS})
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT CMAKE_HOST_WIN32)
+    target_include_directories(laya_taskbar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../win32)
+endif()
+target_link_libraries(laya_taskbar PRIVATE user32 gdi32 ole32 uuid)
+if(MINGW)
+    target_link_options(laya_taskbar PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

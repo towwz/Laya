@@ -1,5 +1,7 @@
 package com.music.laya.ios
 
+import com.music.laya.data.SongInfoRepository
+import androidx.compose.runtime.snapshotFlow
 import com.music.laya.data.settings.MusicVideoChoice
 import com.music.laya.data.aifilter.AiSongs
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import com.music.laya.data.YtMusicRepository
 import com.music.laya.data.innertube.PlaybackTracker
 import com.music.laya.data.innertube.PlayerClient
 import com.music.laya.data.innertube.StreamResolver
+import com.music.laya.data.innertube.YouTubePremium
 import com.music.laya.data.model.QueueEntryIdentity
 import com.music.laya.data.model.QueueTier
 import com.music.laya.data.model.Song
@@ -132,7 +135,15 @@ private class Opened(
     val sourceConfigId: String? = null,
     /** Direct Source Stream's answer: plays to the end, no second look. */
     val direct: Boolean = false,
-)
+    /** YouTube Premium's audio (its Opus streamed by the engine's PremiumResourceLoader), not the AAC every account gets. */
+    val premium: Boolean = false,
+) {
+    /** A file already on the phone (a download or Local Music): nothing to upgrade, revert or cast. */
+    val isFile: Boolean get() = sourceName == DOWNLOADED || sourceName == ON_THIS_DEVICE
+}
+
+private const val DOWNLOADED = "Downloaded"
+private const val ON_THIS_DEVICE = "On this device"
 
 private class KaraokeSource(val url: String, val headers: Map<String, String>, val mime: String, val length: Long)
 
@@ -225,6 +236,9 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         IosCast.player = this
         IosMusicVideo.player = this
         IosScrobbler.attach(scope)
+        // Song info for the track being listened to, fetched ahead of anyone opening it.
+        scope.launch { snapshotFlow { song?.takeIf { isPlaying } }.collect { SongInfoRepository.playing(it) } }
+        SongInfoRepository.localFiles = { IosLocalMusic.songInfo(it) }
         IosVolume.level.value = localVolume()
         IosVolume.setter = ::setLocalVolume
         // "In-app volume" on or off, or its level moved: the engine plays at it, and the bar shows it.
@@ -245,7 +259,10 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         }
         party.start()
         scope.launch { AppSettings.spatialAudio.collect { IosDsp.setSpatial(it) } }
-        scope.launch { AppSettings.playbackSpeed.collect { engine.setSpeed(it) } }
+        // In a party every device runs on the party's clock: no speed change, no skipped silences (Android's
+        // effectivePlaybackSpeed). The listener's settings stay saved and apply again on leaving.
+        val inParty = ListenTogether.state.map { it.inParty }.distinctUntilChanged()
+        scope.launch { combine(AppSettings.playbackSpeed, inParty) { speed, party -> if (party) 1f else speed }.collect { engine.setSpeed(it) } }
         scope.launch {
             combine(AppSettings.crossfadeSeconds, AppSettings.smartFadeEnabled, AppSettings.repeatMode, ListenTogether.state.map { it.inParty }) { _, _, _, _ -> }
                 .collect { syncTransition() }
@@ -254,7 +271,9 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         scope.launch { combine(Karaoke.enabled, Karaoke.level) { on, l -> on to l }.collect { (on, l) -> IosDsp.setKaraoke(on, l) } }
         scope.launch { combine(Karaoke.enabled, Karaoke.warm) { on, warm -> on || warm }.distinctUntilChanged().collect { bindKaraoke() } }
         scope.launch {
-            combine(AppSettings.reverbEnabled, Karaoke.enabled, AppSettings.spatialAudio, AppSettings.skipSilence) { r, k, sp, s -> (r || k || sp) to s }
+            combine(AppSettings.reverbEnabled, Karaoke.enabled, AppSettings.spatialAudio, AppSettings.skipSilence, inParty) { r, k, sp, s, party ->
+                (r || k || sp) to (s && !party)
+            }
                 .distinctUntilChanged().collect { (dsp, silence) -> engine.setEffects(dsp, silence) }
         }
         scope.launch {
@@ -632,6 +651,8 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     internal fun partyPause() = pauseOut()
     internal fun partyResume() { if (pendingMs != null) start(index, pendingMs ?: 0) else resumeOut() }
     internal fun partySeek(ms: Long) = rawSeek(ms)
+    /** Listen Together's speed nudge (PartyDriftCorrector.rate); the listener's own speed is 1 in a party. */
+    internal fun partyRate(rate: Float) = engine.setSpeed(rate)
 
     /** Puts the party's running order on this device and starts the track at [at]. */
     internal fun partyLoad(tracks: List<PartyTrack>, at: Int) {
@@ -686,13 +707,29 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
 
     fun seekFraction(f: Float) { if (durationMs > 0) seekTo((f * durationMs).toLong()) }
 
-    /** YouTube's own stream for [videoId], the only path before addons existed. */
+    /**
+     * YouTube's own stream for [videoId], the only path before addons existed. As on Android, with Premium
+     * audio switched on ([YouTubePremium.on]) a Premium account gets Premium's audio from the first note
+     * (Opus 256, which the engine streams as MP4); anything else plays the AAC.
+     */
     private suspend fun youtube(videoId: String): Opened {
+        if (YouTubePremium.on && videoId !in premiumFailed) {
+            val premium = runCatching { StreamResolver.premiumStream(videoId) }.getOrNull()
+            val length = premium?.url?.let { Regex("[?&]clen=(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+            if (premium != null && length != null) {
+                NerdStats.onStreamPicked(videoId, premium.kbps)
+                // audio/webm (Opus) takes the engine's Premium loader; audio/mp4 (AAC 256) streams as any AAC does.
+                return Opened(premium.url, StreamResolver.mediaHeadersFor(premium.url), premium.mimeType.substringBefore(';').trim(), length, "YouTube", premium = true)
+            }
+        }
         val url = StreamResolver.resolve(videoId)
         // googlevideo URLs carry the format as ?mime=audio%2Fmp4
         val mime = url.substringAfter("mime=", "audio%2Fmp4").substringBefore('&').replace("%2F", "/")
         return Opened(url, StreamResolver.mediaHeadersFor(url), mime, StreamResolver.contentLength(videoId) ?: -1L, "YouTube")
     }
+
+    /** Tracks whose Premium stream failed to play; they stay on the AAC for the session. */
+    private val premiumFailed = mutableSetOf<String>()
 
     /** A source's answer as the engine wants it. A YouTube answer goes back through [youtube] for its headers and length. */
     private suspend fun fromSource(stream: SourceStream, pending: Deferred<SourceStream?>? = null): Opened {
@@ -732,13 +769,15 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
      * time and the lossless answer is preferred over the quick one.
      */
     private suspend fun open(song: Song, patient: Boolean): Opened {
+        // A file in Local Music has nowhere else to come from; found by its path in Documents, since the app's
+        // own folder moves between installs.
+        if (song.isLocalFile) {
+            val url = IosLocalMusic.fileUrl(song.videoId) ?: error("${song.title} is no longer in Local Music")
+            return Opened(url, emptyMap(), audioMimeOf(url), -1L, ON_THIS_DEVICE)
+        }
         // A downloaded copy always wins: no lookup, no network (a bad file falls back to the stream like any failed source).
         IosDownloads.fileUrl(song.videoId)?.let { url ->
-            val mime = when (url.substringAfterLast('.')) {
-                "flac" -> "audio/flac"; "wav" -> "audio/wav"; "aiff" -> "audio/aiff"; "mp3" -> "audio/mpeg"; "aac" -> "audio/aac"
-                else -> "audio/mp4"
-            }
-            return Opened(url, emptyMap(), mime, -1L, "Downloaded")
+            return Opened(url, emptyMap(), audioMimeOf(url), -1L, DOWNLOADED)
         }
         // Reverted by hand: YouTube's own audio, whatever the track was queued from, until "Upgrade quality".
         if (IosOriginalVersion.isPinned(song.videoId)) youtubeSeedFor(song)?.let { return youtube(it) }
@@ -785,7 +824,8 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         val late = CompletableDeferred<SourceStream?>()
         val lookup = scope.async(ioDispatcher) { withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) { SourceResolver.substituteForYouTube(target, late) } }
         val fallback = scope.async(ioDispatcher) { runCatching { youtube(song.videoId) } }
-        // First past the post. A YouTube answer that failed has not won anything.
+        // First past the post. A YouTube answer that failed has not won anything; one that won starts the track,
+        // and a FLAC found later swaps in.
         val quick: SourceStream? = select {
             lookup.onAwait { it }
             fallback.onAwait { r -> if (r.isSuccess) null else lookup.await() }
@@ -810,7 +850,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     private fun hand(song: Song, o: Opened, next: Boolean, swap: Boolean = false) {
         streams[song.videoId] = KaraokeSource(o.url, o.headers, o.mime, o.length)
         if (o.sourceName != "YouTube") offSite += song.videoId else offSite -= song.videoId
-        if (!next) playingFromSource = o.sourceName != "YouTube" && o.sourceName != "Downloaded"
+        if (!next) playingFromSource = o.sourceName != "YouTube" && !o.isFile
         // Host only: addon URLs carry the owner's token in the path or query.
         TrackLog.d(
             "Laya",
@@ -898,7 +938,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
 
     /** Whether [playing] is still short of what the connection asks for, and the sources may be asked again. */
     private fun wantsSecondLook(song: Song, playing: Opened): Boolean {
-        if (playing.direct || playing.sourceName == "Downloaded" || IosOriginalVersion.isPinned(song.videoId)) return false
+        if (playing.direct || playing.isFile || IosOriginalVersion.isPinned(song.videoId)) return false
         if (SourceRegistry.parseTrackKey(song.videoId) != null || !SourceResolver.canSubstituteForYouTube()) return false
         if (SourceResolver.requestForNow() !is StreamRequest.Lossless) return false
         val f = playing.format
@@ -930,14 +970,23 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     private suspend fun swapIn(song: Song, better: SourceStream, current: StreamFormat?): Opened? {
         if (this.song?.videoId != song.videoId) return null
         if (!SourceResolver.worthSwapping(better.format, current)) return null
-        if (!SourceResolver.sameRecordingAs(better.durationSec, durationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() })) return null
+        val playingSec = durationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+        if (!SourceResolver.sameRecordingAs(better.durationSec, playingSec)) {
+            val copySec = better.durationSec
+            if (copySec != null && playingSec != null) NerdStats.noteDurationMiss(song.videoId, sourceNameOf(better), copySec, playingSec)
+            return null
+        }
         if (durationMs - position.positionMs < UPGRADE_MIN_REMAINING_MS) return null
         val opened = withContext(ioDispatcher) { fromSource(better) }
         if (this.song?.videoId != song.videoId) return null
         hand(song, opened, next = false, swap = true) // the engine crossfades it in at the position it has reached
+        NerdStats.clearUpgradeMiss(song.videoId)
         preResolveNext() // the swap dropped the engine's queued item
         return opened
     }
+
+    private fun sourceNameOf(stream: SourceStream): String =
+        stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName } ?: "Source"
 
     /** What the engine was last handed for the playing track — the copy a switch away keeps. */
     private var playingOpened: Pair<String, Opened>? = null
@@ -974,11 +1023,16 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         scope.launch {
             val ok = try {
                 playingOpened?.takeIf { it.first == s.videoId }?.let { versionOpened[s.videoId] = it.second }
-                val o = versionOpened[swapped.videoId] ?: withContext(ioDispatcher) { youtube(swapped.videoId) }
+                val kept = versionOpened[swapped.videoId]
+                val o = kept ?: withContext(ioDispatcher) {
+                    if (swapped.isVideo) youtube(swapped.videoId) else open(swapped, patient = false)
+                }
                 if (song?.videoId != s.videoId || index != at) return@launch onDone(false)
                 PlaybackTracker.onVersionSwapped(s, swapped)
                 queue = queue.toMutableList().also { it[at] = swapped }
+                NerdStats.onTrackTransition(swapped.videoId)
                 hand(swapped, o, next = false, swap = true)
+                if (kept == null && !swapped.isVideo) watchUpgrade(swapped, o)
                 announce()
                 preResolveNext() // the swap dropped the engine's queued item
                 IosPlayerStore.saveQueue(queue, index)
@@ -993,6 +1047,17 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
             }
             onDone(ok)
         }
+    }
+
+    /**
+     * The playhead for Listen Together: read live off the engine, as Android reads ExoPlayer, falling back to the last
+     * report run on by the time since (while casting, mid-hand-over, or a seek still landing).
+     */
+    internal fun partyPositionMs(): Long {
+        if (!IosCast.active && pendingMs == null) engine.currentPositionMs().takeIf { it >= 0 }?.let { return it }
+        return com.music.laya.playback.PartySyncLogic.livePositionMs(
+            position.positionMs, position.sampledAtNanos, com.music.laya.platform.nanoTime(), isPlaying,
+        )
     }
 
     /** Where the audio is now — the last reading run on by the time since while it plays — for the music video to follow. */
@@ -1048,7 +1113,12 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
                 NerdStats.onLosslessRaceEnd(s.videoId)
                 if (song?.videoId != s.videoId) return@launch
                 if (durationMs - position.positionMs < UPGRADE_MIN_REMAINING_MS) return@launch
-                if (better == null || !SourceResolver.sameRecordingAs(better.durationSec, durationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() })) {
+                val playingSec = durationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+                val betterSec = better?.durationSec
+                if (better != null && betterSec != null && playingSec != null && !SourceResolver.sameRecordingAs(betterSec, playingSec)) {
+                    NerdStats.noteDurationMiss(s.videoId, sourceNameOf(better), betterSec, playingSec)
+                }
+                if (better == null || !SourceResolver.sameRecordingAs(better.durationSec, playingSec)) {
                     IosPlayerHost.showMessage(Res.string.no_better_copy, s.title)
                     return@launch
                 }
@@ -1108,6 +1178,31 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         // URL is a list row's thumbnail (often 60 or 120 px) and came out blurred there (#27).
         song?.let { engine.setNowPlaying(it.title, it.artist, it.albumName, it.artworkAt(LOCK_SCREEN_ART_PX) ?: it.thumbnailUrl) }
         engine.setQueueCapabilities(hasNext, hasPrevious)
+        song?.let(::announceAnimatedArtwork)
+    }
+
+    private var animatedArtworkJob: Job? = null
+
+    /**
+     * The track's animated cover for the lock screen (#90), under the same rules as the player's: the setting on, and
+     * not on mobile data unless that is allowed too. iOS takes only a file, so the clip is the one kept on disk for the
+     * player ([IosClipCache]), fetched once if it isn't there yet. Apple, Tidal or Community motion art, never a
+     * Spotify Canvas: see [com.music.laya.data.canvas.CanvasRepository.lockScreenCanvasFor].
+     */
+    private fun announceAnimatedArtwork(track: Song) {
+        animatedArtworkJob?.cancel()
+        val allowed = AppSettings.animatedCanvas.value &&
+            (AppSettings.meteredConnection.value != true || AppSettings.canvasOverCellular.value)
+        if (!allowed) return
+        animatedArtworkJob = scope.launch {
+            val file = withContext(Dispatchers.Default) {
+                val canvas = com.music.laya.data.canvas.CanvasRepository.lockScreenCanvasFor(track) ?: return@withContext null
+                // The tall rendition where Apple has one: the iPhone's lock screen takes only 3:4 (#90).
+                val url = canvas.tallUrl ?: canvas.url
+                url.takeIf { it.startsWith("file:") } ?: IosClipCache.fileFor(url)
+            } ?: return@launch
+            if (song?.videoId == track.videoId) engine.setAnimatedArtwork(track.title, file)
+        }
     }
 
     /** Hands the tap the neural vocal of the track playing (Android's bindKaraoke), or nothing to stay on classic. */
@@ -1177,7 +1272,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     /** What the receiver can open by itself, or null (with a notice) for a local file or a source that needs headers. */
     private suspend fun castItem(s: Song, patient: Boolean): CastItem? {
         val o = withContext(ioDispatcher) { runCatching { open(s, patient) }.getOrNull() }
-        if (o == null || o.sourceName == "Downloaded" || (o.sourceName != "YouTube" && o.headers.isNotEmpty())) return null
+        if (o == null || o.isFile || (o.sourceName != "YouTube" && o.headers.isNotEmpty())) return null
         return CastItem(o.url, o.mime, s.videoId, s.title, s.artist, s.albumName, s.thumbnailUrl?.takeIf { it.startsWith("http") })
     }
 
@@ -1346,8 +1441,11 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
     override fun onEnded() {
         if (IosCast.active) return
         if (sleepAfterTrack) { cancelSleep(); isPlaying = false; PlaybackTracker.onPlaybackFinished(trackedSec); IosScrobbler.onStopped(); return }
+        val ended = song?.videoId
+        // In a party another device may already have moved everyone on: follow it, don't race it.
+        if (party.followsPartyAfter(ended)) return
         autoNext().let { if (it >= 0) start(it) else { isPlaying = false; PlaybackTracker.onPlaybackFinished(trackedSec); IosScrobbler.onStopped() } }
-        party.onLocalIntent()
+        party.onLocalIntent(endedVideoId = ended)
     }
 
     override fun onAdvancedToNext() {
@@ -1355,6 +1453,7 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         ListeningRecorder.onStopped()
         PlaybackTracker.onTrackChanged(trackedSec)
         trackedSec = 0
+        val ended = song?.videoId
         index = preloaded
         if (sleepAfterTrack) { cancelSleep(); engine.pause() }
         NerdStats.onTrackTransition(song?.videoId)
@@ -1373,28 +1472,41 @@ class IosPlayer(private val engine: AudioEngine, private val scope: CoroutineSco
         announce()
         preResolveNext()
         topUpAutoplay()
-        party.onLocalIntent()
+        party.onLocalIntent(endedVideoId = ended)
     }
 
     override fun onError(message: String, httpStatus: Int) {
         println("IosPlayer: $message ($httpStatus)")
         val failed = song ?: run { isLoading = false; return }
+        if (playingOpened?.let { it.first == failed.videoId && it.second.premium } == true) premiumFailed += failed.videoId
         // Android's PlaybackFallback: a source that failed after being picked is not asked again, YouTube plays instead.
         if (!offSite.remove(failed.videoId)) return recover(failed, "$message ($httpStatus)", httpStatus)
         val via = NerdStats.exactSourceFor(failed.videoId) ?: "source"
-        TrackLog.w("Laya", "$via failed to play: $message ($httpStatus), falling back to YouTube", about = failed.videoId)
+        // The failed source is not asked again for this track, so the next-ranked one (JioSaavn, say) gets its turn,
+        // and YouTube when none is left. Without this every retry substituted the same broken copy again.
+        val failedSource = playingOpened?.takeIf { it.first == failed.videoId }?.second?.sourceConfigId
+        failedSource?.let { SourceResolver.notePlaybackFailed(TrackMatcher.targetOf(failed), it) }
+        TrackLog.w("Laya", "$via failed to play: $message ($httpStatus), trying the next source", about = failed.videoId)
         NerdStats.clearDeclared(failed.videoId)
         val at = position.positionMs
         upgradeJob?.cancel()
         startJob = scope.launch {
             runCatching {
-                val id = withContext(ioDispatcher) { youtubeSeedFor(failed) } ?: error("no YouTube match for ${failed.title}")
-                val o = withContext(ioDispatcher) { youtube(id) }
+                val o = withContext(ioDispatcher) {
+                    // A downloaded copy, or a source that can't be named, has nothing to skip: straight to YouTube.
+                    (if (failedSource != null) runCatching { open(failed, patient = false) }.getOrNull() else null)
+                        ?: youtube(youtubeSeedFor(failed) ?: error("no YouTube match for ${failed.title}"))
+                }
                 if (song?.videoId != failed.videoId) return@launch
                 hand(failed, o, next = false)
                 if (at > 0) engine.seekTo(at)
+                watchUpgrade(failed, o)
                 preResolveNext()
-            }.onFailure { isLoading = false; println("IosPlayer: YouTube fallback failed: ${it.message ?: it}") }
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) return@onFailure
+                isLoading = false
+                println("IosPlayer: fallback after a failed source failed: ${it.message ?: it}")
+            }
         }
     }
 

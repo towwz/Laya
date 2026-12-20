@@ -7,6 +7,7 @@ import com.music.laya.platform.NetHttp
 import com.music.laya.platform.ioDispatcher
 import io.ktor.http.encodeURLParameter
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,8 +49,27 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
 
     abstract suspend fun search(query: String, limit: Int): List<LosslessTrack>
 
-    /** Null when the provider has no lossless copy; throws [VerificationRequired] when unverified. */
-    abstract suspend fun stream(trackId: String): LosslessStream?
+    /**
+     * Null when the provider has no lossless copy; throws [VerificationRequired] when unverified.
+     *
+     * A broker 429 ("Server busy, retry shortly") is asked again, with a fresh ticket, after the
+     * wait it names: it was the commonest reason a track that Tidal holds fell back to YouTube.
+     */
+    suspend fun stream(trackId: String): LosslessStream? {
+        var attempt = 0
+        while (true) {
+            try {
+                return fetchStream(trackId)
+            } catch (e: ZarzException) {
+                val wait = e.retryAfterMs ?: throw e
+                if (++attempt > BUSY_RETRIES) throw e
+                TrackLog.d(TAG, "  $label broker busy; asking again in ${wait}ms")
+                delay(wait.coerceIn(500L, MAX_BUSY_WAIT_MS))
+            }
+        }
+    }
+
+    protected abstract suspend fun fetchStream(trackId: String): LosslessStream?
 
     /** One-use ticket the broker wants before a stream call, bound to the track being asked for. */
     protected suspend fun ticket(provider: String, resource: String): String {
@@ -116,18 +136,16 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
 
         // LOSSLESS (16/44.1). The broker answers with a plain FLAC URL or, more often now, a DASH
         // manifest of FLAC segments, which is saved where the player can open it.
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val startedAt = Clock.System.now()
-            val ticket = ticket("tid", trackId)
-            val ticketAt = Clock.System.now()
+            var ticketAt = startedAt
             val payload = session.post(
                 "/dl/tid",
                 buildJsonObject {
                     put("id", trackId)
                     put("quality", "LOSSLESS")
                 },
-                mapOf("X-Zarz-Ticket" to ticket),
-            )
+            ) { mapOf("X-Zarz-Ticket" to ticket("tid", trackId)).also { ticketAt = Clock.System.now() } }
             slowBroker("Tidal", trackId, startedAt, ticketAt)
             val data = payload["data"] as? JsonObject ?: return null
             if (data.str("assetPresentation").equals("PREVIEW", ignoreCase = true)) return null
@@ -196,12 +214,11 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
             }
         }
 
-        override suspend fun stream(trackId: String): LosslessStream? {
+        override suspend fun fetchStream(trackId: String): LosslessStream? {
             val trackUrl = "https://open.qobuz.com/track/$trackId"
             val startedAt = Clock.System.now()
             // The broker hashes the ticket on `url`, not the id — see qobuz-web's fetchProviderDownloadInfo.
-            val ticket = ticket("qbz", trackUrl)
-            val ticketAt = Clock.System.now()
+            var ticketAt = startedAt
             val payload = session.post(
                 "/dl/qbz",
                 buildJsonObject {
@@ -211,22 +228,36 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
                     put("type", "track")
                     put("url", trackUrl)
                 },
-                mapOf("X-Zarz-Ticket" to ticket),
-            )
+            ) { mapOf("X-Zarz-Ticket" to ticket("qbz", trackUrl)).also { ticketAt = Clock.System.now() } }
             slowBroker("Qobuz", trackId, startedAt, ticketAt)
             val nested = payload["data"] as? JsonObject
             val url = listOf(payload, nested).firstNotNullOfOrNull { obj ->
                 obj?.let { o -> listOf("download_url", "url", "link").map { o.str(it) }.firstOrNull(String::isNotBlank) }
             } ?: return null
             val rate = (payload["sampling_rate"] ?: nested?.get("sampling_rate"))?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+            // The broker usually states neither figure, but the file URL names Qobuz's tier.
+            val tier = qobuzTier(url)
             return LosslessStream(
                 url = url,
                 format = StreamFormat(
                     codec = "flac",
-                    bitDepth = (payload["bit_depth"] ?: nested?.get("bit_depth"))?.jsonPrimitive?.intOrNull,
-                    sampleRateHz = rate?.let { if (it < 1000) (it * 1000).toInt() else it.toInt() },
+                    bitDepth = (payload["bit_depth"] ?: nested?.get("bit_depth"))?.jsonPrimitive?.intOrNull ?: tier?.first,
+                    sampleRateHz = rate?.let { if (it < 1000) (it * 1000).toInt() else it.toInt() } ?: tier?.second,
                 ),
             )
+        }
+
+        /**
+         * Bit depth and, where the tier fixes it, sample rate from a Qobuz file URL's `fmt`: 6 is
+         * 16/44.1, 7 is 24-bit up to 96 kHz, 27 is 24-bit up to 192 kHz. Null for anything else.
+         */
+        internal fun qobuzTier(url: String): Pair<Int, Int?>? {
+            val fmt = Regex("""[?&]fmt=(\d+)""").find(url)?.groupValues?.get(1)?.toIntOrNull()
+            return when (fmt) {
+                6 -> 16 to 44_100
+                7, 27 -> 24 to null
+                else -> null
+            }
         }
     }
 
@@ -261,6 +292,12 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         }
 
         private const val SLOW_BROKER_MS = 3_000L
+
+        /** How many times a busy broker is asked again before the stream is given up. */
+        private const val BUSY_RETRIES = 2
+
+        /** The longest a busy broker's named wait is honoured; past it the race has moved on anyway. */
+        private const val MAX_BUSY_WAIT_MS = 4_000L
 
         private suspend fun http(
             url: String,

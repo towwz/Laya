@@ -26,7 +26,7 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
     /// its own automatic updates to the system's now-playing state — the canvas loop and a music video's
     /// silent picture included — so a canvas looping over paused music kept the lock screen / Dynamic
     /// Island on the playing state no matter what the app published. A session follows only its players,
-    /// and the decks are the same two objects for the app's life (swapDecks only renames them).
+    /// and the decks are the same two objects for the app's life (swapDecks only renames them; a failed one is replaced, see freshDeck).
     private lazy var nowPlayingSession: MPNowPlayingSession = {
         let session = MPNowPlayingSession(players: [player, idle])
         session.automaticallyPublishesNowPlayingInfo = false
@@ -39,6 +39,7 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
 
     /// Loader per queued item; an item's loader must live as long as the item.
     private var loaders: [ObjectIdentifier: ChunkedResourceLoader] = [:]
+    private var premiumLoaders: [ObjectIdentifier: PremiumResourceLoader] = [:]
     /// The same, for the items playing a Tidal playlist (PlaylistResourceLoader, or SegmentedResourceLoader under the DSP).
     private var playlists: [ObjectIdentifier: PlaylistBacked] = [:]
     private var speed: Float = 1
@@ -80,6 +81,22 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
         nowPlayingSession.becomeActiveIfPossible()
         let watchdog = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkStuckEnd() }
         RunLoop.main.add(watchdog, forMode: .common)
+    }
+
+    private func freshDeck(replacing dead: AVQueuePlayer) -> AVQueuePlayer {
+        print("AudioEngine: deck failed (\(dead.error?.localizedDescription ?? "-")); replacing it")
+        dead.pause()
+        dead.removeAllItems()
+        timeObservers.removeAll { entry in
+            guard entry.0 === dead else { return false }
+            dead.removeTimeObserver(entry.1)
+            return true
+        }
+        let deck = AVQueuePlayer()
+        observeDeck(deck) // the dead deck's KVO blocks stay but only act for self.player, which it no longer is
+        nowPlayingSession.removePlayer(dead)
+        nowPlayingSession.addPlayer(deck)
+        return deck
     }
 
     private func observeDeck(_ deck: AVQueuePlayer) {
@@ -157,7 +174,47 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
     }
 
     func play(url: String, headers: [String: String], mimeType: String, contentLength: Int64, chunkBytes: Int64) {
+        // A new track ends a FLAC's head wait at once rather than queueing behind it (see waitForFlacHead).
+        let abort: () -> Void = { [weak self] in self?.headWait?() }
+        if Thread.isMainThread { abort() } else { DispatchQueue.main.async(execute: abort) }
         onMain { self.playOnMain(url: url, headers: headers, mimeType: mimeType, contentLength: contentLength, chunkBytes: chunkBytes) }
+    }
+
+    /// Ends the FLAC head wait in progress, if any (main thread).
+    private var headWait: (() -> Void)?
+    private var headGen = 0
+    private static let flacHeadBytes: Int64 = 512 * 1024
+    private static let flacHeadTimeout: Double = 4
+
+    /// A streamed FLAC is handed to AVPlayer only once its first [flacHeadBytes] are on disk. iOS parses FLAC in
+    /// mediaparserd, which holds mediaplaybackd's lock while it waits for bytes: a slow source (HiRes-Nightly's worker)
+    /// left it waiting until iOS killed mediaplaybackd (RPCTimeout), and AVPlayer failed with -11819, "Cannot Complete
+    /// Action". Not there in [flacHeadTimeout]: reported as a failure, so Kotlin plays the next source instead.
+    /// ponytail: guards the start only; a stall mid-song can still hang it (the fresh deck and next source recover).
+    private func waitForFlacHead(_ source: URL, headers: [String: String], then: @escaping (Bool) -> Void) {
+        let entry = StreamCache.shared.acquire(source, headers: headers)
+        let started = CACurrentMediaTime()
+        var token: Int?
+        var over = false
+        headGen += 1
+        let gen = headGen
+        func end(_ ready: Bool?) { // nil: aborted by a newer play
+            guard !over else { return }
+            over = true
+            if gen == headGen { headWait = nil }
+            token.map { entry.cancelWait($0) }
+            if ready == true {
+                print("AudioEngine: FLAC head ready in \(Int((CACurrentMediaTime() - started) * 1000)) ms")
+                // Held a while longer so the item's loader picks the download up rather than restarting it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { entry.release() }
+            } else {
+                entry.release()
+            }
+            if let ready { then(ready) } else { building = false; drainDeferred() }
+        }
+        headWait = { end(nil) }
+        token = entry.wait(for: Self.flacHeadBytes, on: .main) { end(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.flacHeadTimeout) { end(false) }
     }
 
     private func playOnMain(url: String, headers: [String: String], mimeType: String, contentLength: Int64, chunkBytes: Int64) {
@@ -165,6 +222,22 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
         IosDsp.shared.reset()
         setSkipping(false)
         building = true
+        if mimeType == "audio/flac", chunkBytes >= Int64.max / 2, let source = URL(string: url), !source.isFileURL {
+            return waitForFlacHead(source, headers: headers) { [weak self] ready in
+                guard let self else { return }
+                guard ready else {
+                    print("AudioEngine: FLAC head not there in \(Self.flacHeadTimeout)s; asking for another source")
+                    self.building = false
+                    self.listener?.onError(message: "Source too slow to start", httpStatus: 0)
+                    return self.drainDeferred()
+                }
+                self.buildAndPlay(url: url, headers: headers, mimeType: mimeType, contentLength: contentLength, chunkBytes: chunkBytes)
+            }
+        }
+        buildAndPlay(url: url, headers: headers, mimeType: mimeType, contentLength: contentLength, chunkBytes: chunkBytes)
+    }
+
+    private func buildAndPlay(url: String, headers: [String: String], mimeType: String, contentLength: Int64, chunkBytes: Int64) {
         buildOffMain(url: url, headers: headers, mimeType: mimeType, contentLength: contentLength, chunkBytes: chunkBytes) { [weak self] built in
             guard let self else { return }
             self.building = false
@@ -245,6 +318,7 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
 
     private func dropItem(_ item: AVPlayerItem) {
         loaders.removeValue(forKey: ObjectIdentifier(item))?.cancelAll()
+        premiumLoaders.removeValue(forKey: ObjectIdentifier(item))?.cancelAll()
         playlists.removeValue(forKey: ObjectIdentifier(item))
     }
 
@@ -269,6 +343,13 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
     }
 
     func seekTo(positionMs: Int64) { onMain { self.seekOnMain(positionMs: positionMs) } }
+
+    /// Listen Together's live playhead (main thread): -1 with nothing loaded or while a seek is landing.
+    func currentPositionMs() -> Int64 {
+        guard player.currentItem != nil, seekingToMs == nil else { return -1 }
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? Int64(seconds * 1000) : -1
+    }
 
     private func seekOnMain(positionMs: Int64) {
         cancelSwap()
@@ -308,6 +389,10 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
     private func stopNow() {
         cancelSwap(resume: false)
         pendingNext = nil
+        // An AVPlayer that failed (a FLAC the decoder choked on: "Cannot Complete Action") stays failed for good and
+        // fails every item it is handed after, so every song "couldn't play" until the app restarted. A new deck instead.
+        if player.status == .failed { player = freshDeck(replacing: player) }
+        if idle.status == .failed { idle = freshDeck(replacing: idle) }
         for deck in [player, idle] { deck.pause(); deck.removeAllItems(); deck.volume = appGain }
         fade = nil
         easing = false
@@ -322,6 +407,8 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
         nextItem = nil
         loaders.values.forEach { $0.cancelAll() }
         loaders.removeAll()
+        premiumLoaders.values.forEach { $0.cancelAll() }
+        premiumLoaders.removeAll()
         playlists.removeAll()
         pendingSeekMs = nil
         seekingToMs = nil
@@ -415,6 +502,46 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
             return
         }
         fetchArtwork(artworkUrl, letterboxed: false, expectedTitle: expectedTitle)
+    }
+
+    /// The lock screen's animated cover (#90, iOS 26+): the clip at [fileUrl] as 1:1 artwork. Square clips only, as on
+    /// Android's lock-screen player — any other shape keeps the still cover. The preview frame is the clip's own first
+    /// frame, which is what iOS shows until the video is up.
+    func setAnimatedArtwork(title: String, fileUrl: String) {
+        guard #available(iOS 26.0, *), let url = URL(string: fileUrl), url.isFileURL else { return }
+        let asset = AVURLAsset(url: url)
+        Task { [weak self] in
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let natural = try? await track.load(.naturalSize),
+                  let transform = try? await track.load(.preferredTransform) else { return }
+            let size = natural.applying(transform)
+            let aspect = abs(size.width) / max(abs(size.height), 1)
+            // The key is the clip's shape. An iPhone takes only 3:4; a square clip is offered where 1:1 is taken.
+            let key: String
+            switch aspect {
+            case 0.9...1.1: key = MPNowPlayingInfoProperty1x1AnimatedArtwork
+            case 0.7...0.8: key = MPNowPlayingInfoProperty3x4AnimatedArtwork
+            default: return
+            }
+            guard MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return }
+            let artwork = MPMediaItemAnimatedArtwork(
+                artworkID: fileUrl,
+                previewImageRequestHandler: { size, completion in
+                    let generator = AVAssetImageGenerator(asset: asset)
+                    generator.appliesPreferredTrackTransform = true
+                    generator.maximumSize = size
+                    generator.generateCGImageAsynchronously(for: .zero) { image, _, _ in
+                        completion(image.map { UIImage(cgImage: $0) })
+                    }
+                },
+                videoAssetFileURLRequestHandler: { _, completion in completion(url) }
+            )
+            await MainActor.run {
+                guard let self, self.nowPlaying[MPMediaItemPropertyTitle] as? String == title else { return }
+                self.nowPlaying[key] = artwork
+                self.nowPlayingSession.nowPlayingInfoCenter.nowPlayingInfo = self.nowPlaying
+            }
+        }
     }
 
     /// The lock screen's cover, square as the app's own: a music video's 16:9 frame (hq720) is cut to its middle square.
@@ -587,6 +714,24 @@ final class AVAudioEngineImpl: NSObject, AudioEngine {
             let item = AVPlayerItem(asset: AVURLAsset(url: source, options: flac ? Self.precise : nil))
             item.preferredForwardBufferDuration = 30
             return BuiltItem(item: item) { self.prepare(item) }
+        }
+        // YouTube Premium's Opus: WebM, streamed as the MP4 it maps to (PremiumResourceLoader).
+        if mimeType.hasPrefix("audio/webm"), contentLength > 0 {
+            let premium = PremiumResourceLoader(source: source, headers: headers, webmLength: contentLength, rangeBytes: chunkBytes)
+            let asset = AVURLAsset(url: premium.proxyURL)
+            asset.resourceLoader.setDelegate(premium, queue: premium.queue)
+            let item = AVPlayerItem(asset: asset)
+            item.preferredForwardBufferDuration = 30
+            return BuiltItem(item: item) {
+                self.prepare(item)
+                premium.onFailure = { [weak self, weak item] why in
+                    DispatchQueue.main.async {
+                        guard let self, let item else { return }
+                        self.fail(item, message: why, httpStatus: 0)
+                    }
+                }
+                self.premiumLoaders[ObjectIdentifier(item)] = premium
+            }
         }
         let loader = ChunkedResourceLoader(
             source: source,

@@ -142,6 +142,7 @@ internal data class DesktopSourceConfig(
      * addons only answer the client they were written for — `BitChord/v1.8.1`, say.
      */
     val userAgent: String = "",
+    val apiKey: String = "",
 ) {
     val displayName: String
         get() = label.ifBlank {
@@ -152,19 +153,100 @@ internal data class DesktopSourceConfig(
         }
 
     val isComplete: Boolean
-        get() = !kind.needsServer || baseUrl.isNotBlank()
+        get() = (!kind.needsServer || baseUrl.isNotBlank()) && (!isMuzo || apiKey.isNotBlank())
+
+    /** The built-in Muzo entry: a keyed addon that is nothing without the listener's own key. */
+    val isMuzo: Boolean
+        get() = id == MUZO_SOURCE_ID
 
     /** Whether this entry exists because the user added it, and so can be removed. */
     val isUserAdded: Boolean
-        get() = kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE
+        get() = (kind == DesktopSourceKind.ADDON || kind == DesktopSourceKind.CUSTOM_MODULE) && !isMuzo
+
+    /**
+     * Placed with the user's own addons: those, and Muzo, which is built in (not removable) but asked
+     * first by default. The build-seeded Nightly addon has a fixed place.
+     */
+    val isReorderable: Boolean
+        get() = (isUserAdded || isMuzo) && id != NIGHTLY_SOURCE_ID
+}
+
+/** The build-seeded HiRes-Nightly addon's id. */
+internal const val NIGHTLY_SOURCE_ID = "__build_nightly__"
+
+/**
+ * Muzo Data (data.kouzu.in): FLAC by YouTube video id, one credit per lookup on the listener's
+ * own key. Its answer is the keyed-addon shape — `{ url, format, quality }` for `?id=` — so it is
+ * an addon entry with a fixed address; see [DesktopAddonClient.stream].
+ */
+internal const val MUZO_SOURCE_ID = "muzo"
+internal const val MUZO_URL = "https://data.kouzu.in/api/v1/stream/lossless"
+internal const val MUZO_KEY_PAGE = "https://data.kouzu.in/console"
+
+/** The CDN node that takes the API key as a bearer token (the other two want a signed URL). */
+internal const val MUZO_CDN = "https://broken-sunset-356a.veltrix620.workers.dev"
+
+/** Muzo's open ingest queue: no key, no credit. */
+internal const val MUZO_ADD_URL = "https://data.kouzu.in/api/v1/stream/add"
+
+/** Muzo's account endpoint: quota-exempt, so the key check costs no credit. */
+internal const val MUZO_ACCOUNT_URL = "https://data.kouzu.in/api/v1/user/me"
+
+/**
+ * The walk order. Until the listener arranges the list it is by kind rank, and within a rank by the
+ * order the list is stored in; once they have ([DesktopSourceOrder.custom]) it is the stored order
+ * itself, with YouTube Music always last — it is the fallback every other source is tried before.
+ */
+internal fun List<DesktopSourceConfig>.inSourceOrder(
+    custom: Boolean = DesktopSourceOrder.custom,
+): List<DesktopSourceConfig> =
+    if (custom) sortedBy { it.kind == DesktopSourceKind.YOUTUBE } else inDefaultOrder()
+
+/** The original app's order: added sources, Qobuz, Tidal, the build-seeded Nightly addon, then the rest. */
+private fun List<DesktopSourceConfig>.inDefaultOrder(): List<DesktopSourceConfig> {
+    val userAddons = filter(DesktopSourceConfig::isReorderable)
+    val nightly = firstOrNull { it.id == NIGHTLY_SOURCE_ID }
+    val lossless = filter { it.kind == DesktopSourceKind.QOBUZ || it.kind == DesktopSourceKind.TIDAL }
+        .sortedBy { it.kind != DesktopSourceKind.QOBUZ }
+    val rest = filter {
+        !it.isUserAdded && !it.isMuzo && it.kind != DesktopSourceKind.QOBUZ && it.kind != DesktopSourceKind.TIDAL
+    }
+        .sortedBy { it.kind.rank }
+    return userAddons + lossless + listOfNotNull(nightly) + rest
+}
+
+/** Whether the listener has put the sources in an order of their own (Settings → Sources). */
+internal object DesktopSourceOrder {
+    private const val KEY = "source_order_custom"
+
+    @Volatile
+    var custom: Boolean = runCatching { DesktopPersistence().boolean(KEY, false) }.getOrDefault(false)
+        private set
+
+    fun markCustom() {
+        DesktopPersistence().saveBoolean(KEY, true)
+        custom = true
+    }
 }
 
 /**
- * The walk order: by kind rank, and within a rank by the order the list is stored in, which is the
- * order the user added or arranged them in.
+ * Moves any source but YouTube Music one place up or down the walk, across kinds: Qobuz above Tidal,
+ * Tidal above an addon. YouTube Music stays last. Returns the whole list in its new order.
  */
-internal fun List<DesktopSourceConfig>.inSourceOrder(): List<DesktopSourceConfig> =
-    sortedBy { it.kind.rank }
+internal fun moveSource(
+    configs: List<DesktopSourceConfig>,
+    sourceId: String,
+    delta: Int,
+    custom: Boolean = DesktopSourceOrder.custom,
+): List<DesktopSourceConfig> {
+    val ordered = configs.inSourceOrder(custom)
+    val movable = ordered.filter { it.kind != DesktopSourceKind.YOUTUBE }.toMutableList()
+    val from = movable.indexOfFirst { it.id == sourceId }
+    if (from < 0) return ordered
+    val to = (from + delta).coerceIn(0, movable.lastIndex)
+    if (from != to) movable.add(to, movable.removeAt(from))
+    return movable + ordered.filter { it.kind == DesktopSourceKind.YOUTUBE }
+}
 
 /** URL identity used to reject a second config for the same addon. */
 internal fun canonicalSourceUrl(raw: String): String {
@@ -197,12 +279,12 @@ internal fun moveUserSource(
     sourceId: String,
     delta: Int,
 ): List<DesktopSourceConfig> {
-    val userAdded = configs.inSourceOrder().filter(DesktopSourceConfig::isUserAdded).toMutableList()
+    val userAdded = configs.inSourceOrder().filter(DesktopSourceConfig::isReorderable).toMutableList()
     val from = userAdded.indexOfFirst { it.id == sourceId }
     if (from < 0) return configs
     val to = (from + delta).coerceIn(0, userAdded.lastIndex)
     if (from == to) return configs
     val moved = userAdded.removeAt(from)
     userAdded.add(to, moved)
-    return (userAdded + configs.filterNot(DesktopSourceConfig::isUserAdded)).inSourceOrder()
+    return (userAdded + configs.filterNot(DesktopSourceConfig::isReorderable)).inSourceOrder()
 }

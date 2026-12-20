@@ -49,3 +49,11 @@ internal class DesktopByteBudgetLru<V : Any>(
         }
     }
 }
+
+/** A thread-safe map of at most [maxEntries], dropping the one least recently read or written. */
+internal fun <K : Any, V : Any> lruMap(maxEntries: Int): MutableMap<K, V> =
+    java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>) = size > maxEntries
+        },
+    )

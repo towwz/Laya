@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.music.laya.platform.deviceRegion
+import com.music.laya.platform.systemTimeZoneId
 
 /**
  * Home's Spotify rows, there only while Spotify is signed in: the Top 50 charts (Global and the device's country)
@@ -28,27 +29,20 @@ object SpotifyHomeFeed {
     private val _sections = MutableStateFlow<List<HomeShelf>>(emptyList())
     val sections: StateFlow<List<HomeShelf>> = _sections.asStateFlow()
 
-    /** Signed in ([connected]): the charts once, and Spotify's Home each time. Signed out: both cleared. Never throws. */
+    /** Signed in ([connected]): the charts and Spotify's Home, afresh each time (Home's pull to refresh asks too). Signed out: both cleared. Never throws. */
     suspend fun refresh(connected: Boolean) = withContext(ioDispatcher) {
         if (!connected) {
             _charts.value = emptyList()
-            chartIds = emptyList()
             _sections.value = emptyList()
             return@withContext
         }
         // The account's region once its profile is in (it's read alongside sign-in), then the device's.
         val account = withTimeoutOrNull(8_000) { SpotifyAccount.profile.first { it != null } }?.country
-        val ids = listOfNotNull(SpotifyCharts.GLOBAL, account, deviceRegion(), deviceCountry())
-            .mapNotNull { if (it == SpotifyCharts.GLOBAL) it else SpotifyCharts.topFifty(it) }
-            .distinct()
-        if (ids != chartIds || _charts.value.isEmpty()) {
-            _charts.value = loadCharts(ids)
-            chartIds = ids
-        }
+        val ids = SpotifyCharts.ids(account)
+        // Today's covers: a chart's changes daily.
+        _charts.value = loadCharts(ids)
         _sections.value = loadHome() ?: _sections.value
     }
-
-    private var chartIds = emptyList<String>()
 
     private suspend fun loadCharts(ids: List<String>): List<ShelfItem> = ids.map { id ->
         // The chart's own title ("Top 50 - India") and today's cover, read with the account's token.
@@ -63,7 +57,8 @@ object SpotifyHomeFeed {
     }
 
     private suspend fun loadHome(): List<HomeShelf>? {
-        val sections = runCatching { SpotifyLibrary.home("UTC") }
+        // The device's own zone: Spotify's Home deals by the time of day there (morning mixes, evening ones).
+        val sections = runCatching { SpotifyLibrary.home(systemTimeZoneId()) }
             .onFailure { println("Laya: Spotify home failed: ${it.message}") }
             .getOrNull() ?: return null
         return sections.take(MAX_SECTIONS).map { (title, playlists) ->
@@ -124,6 +119,13 @@ object SpotifyCharts {
     const val GLOBAL = "37i9dQZEVXbMDoHDwVN2tF"
 
     fun topFifty(country: String?): String? = country?.uppercase()?.let(TOP_50::get)
+
+    /**
+     * The charts Home shows and Preview draws on: Global, then the Top 50 of [account]'s country, the device's
+     * region and the device's country, each once. A country with no Top 50 gets Global only.
+     */
+    fun ids(account: String?): List<String> =
+        (listOf(GLOBAL) + listOfNotNull(account, deviceRegion(), deviceCountry()).mapNotNull(::topFifty)).distinct()
 
     // From public lists of Spotify's chart playlists (collected 2020–2023); a country missing here gets Global only.
     private val TOP_50 = mapOf(

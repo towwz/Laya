@@ -947,6 +947,8 @@
     <string name="pipeline_output_device">Thiết bị đầu ra</string>
 
     <string name="pipeline_source">Nguồn</string>
+    <string name="pipeline_upgrade">Nâng cấp</string>
+    <string name="pipeline_upgrade_not_used">Không dùng: %1$s</string>
 
     <string name="pipeline_format">Định dạng</string>
 
@@ -1297,6 +1299,8 @@
     <string name="song_info_views">Lượt phát / lượt xem</string>
     <string name="song_info_likes">Lượt thích</string>
     <string name="song_info_comments">Bình luận</string>
+    <string name="song_info_genre">Thể loại</string>
+    <string name="song_info_file">Tệp</string>
     <string name="song_info_unavailable">Không có thông tin</string>
     <string name="song_info_error">Không thể tải một số thông tin.</string>
     <string name="song_info_retry">Thử lại</string>
@@ -1327,7 +1331,7 @@
     <string name="lossless_verified_toast">Đã xác minh %1$s</string>
     <string name="lossless_verify_failed">Xác minh thất bại</string>
     <string name="lossless_verify_unreachable">Không thể kết nối dịch vụ xác minh</string>
-    <string name="lossless_verify_expired_notice">Xác minh %1$s đã hết hạn. Bật lại trong Nguồn để tiếp tục nghe lossless.</string>
+    <string name="lossless_verify_expired_notice">%1$s cần được xác minh lại. Bật lại trong Nguồn để tiếp tục nghe lossless.</string>
     <string name="lossless_verify_expired">Xác minh đã hết hạn · bật lại</string>
     <string name="lossless_verified_until">Đã xác minh · đến %1$s</string>
     <string name="best_part_description">Chuyển đến đoạn hay nhất</string>
@@ -1397,4 +1401,37 @@
     <string name="crop_photo">Cắt ảnh</string>
     <string name="add_songs">Thêm bài hát</string>
     <string name="search_for_songs">Tìm bài hát</string>
+    <string name="tile_playback">Phát hoặc tạm dừng</string>
+    <string name="tile_playing">Đang phát</string>
+    <string name="tile_paused">Đã tạm dừng</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Chuyển phát nhạc giữa điện thoại này và Laya trên máy tính. Thiết bị cùng mạng Wi-Fi có thể tìm thấy điện thoại này; việc ghép nối cần bạn chấp thuận tại đây.</string>
+    <string name="connect_turn_on">Bật Laya Connect</string>
+    <string name="connect_choose_device">Phát trên thiết bị khác</string>
+    <string name="connect_this_device">Điện thoại này</string>
+    <string name="connect_playing_here">Đang phát ở đây</string>
+    <string name="connect_bring_here">Nhấn để chuyển phát nhạc từ %1$s về đây</string>
+    <string name="connect_start_failed">Không thể khởi động Laya Connect trên mạng này.</string>
+    <string name="connect_searching">Đang tìm Laya trên mạng này…</string>
+    <string name="connect_offline">Không ở trong mạng này</string>
+    <string name="connect_paused">Đã tạm dừng · %1$s</string>
+    <string name="connect_tap_to_play">Nhấn để phát ở đó</string>
+    <string name="connect_tap_to_pair">Nhấn để ghép nối</string>
+    <string name="connect_forget">Quên</string>
+    <string name="connect_pair_incoming">%1$s muốn kết nối</string>
+    <string name="connect_pair_outgoing">Đang ghép nối với %1$s</string>
+    <string name="connect_pair_incoming_hint">Kiểm tra thiết bị kia hiển thị cùng mã rồi chấp nhận.</string>
+    <string name="connect_pair_outgoing_hint">Kiểm tra %1$s hiển thị cùng mã và chấp nhận ở đó.</string>
+    <string name="connect_accept">Chấp nhận</string>
+    <string name="connect_decline">Từ chối</string>
+    <string name="connect_moved_to">Đang phát trên %1$s</string>
+    <string name="connect_moved_here">Đã chuyển từ %1$s</string>
+    <string name="connect_reason_busy">Thiết bị kia đang bận chuyển phát khác.</string>
+    <string name="connect_reason_declined">Ghép nối đã bị từ chối.</string>
+    <string name="connect_reason_timeout">Thiết bị kia không phản hồi kịp.</string>
+    <string name="connect_reason_nothing">Không có gì đang phát.</string>
+    <string name="connect_reason_local">Không thể phát tệp trên thiết bị này ở nơi khác.</string>
+    <string name="connect_reason_party">Không khả dụng khi đang Nghe cùng nhau.</string>
+    <string name="connect_reason_version">Hãy cập nhật Laya trên cả hai thiết bị.</string>
+    <string name="connect_reason_unavailable">Không thể kết nối với thiết bị kia.</string>
 </resources>

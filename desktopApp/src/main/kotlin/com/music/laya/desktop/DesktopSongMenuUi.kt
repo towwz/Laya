@@ -1,5 +1,7 @@
 package com.music.laya.desktop
 
+import com.music.laya.data.rows
+import com.music.laya.data.SongInfoField
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import com.music.laya.ui.components.AiBadge
@@ -442,10 +444,10 @@ internal fun DesktopSongMenu(
                 onClick = onToggleDislike,
             )
         }
-        if (!isOffline) {
-            DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
-        }
-        if (signedIn || !isOffline) DesktopMenuDivider()
+        // A local file has no YouTube identity, but a playlist kept on this computer holds it
+        // all the same; the dialog offers only those for it.
+        DesktopMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, DesktopStrings["add_to_playlist", "Add to playlist"], onClick = onAddToPlaylist)
+        DesktopMenuDivider()
 
         // A saved copy is offered its own way out whatever the track is playing from — a download
         // being played *is* a local file, and hiding the row there left no way to remove it.
@@ -493,11 +495,18 @@ internal fun DesktopSongMenu(
                 val karaokeOn by Karaoke.enabled.collectAsState()
                 val karaokeMono by Karaoke.unavailable.collectAsState()
                 val karaokeLevel by Karaoke.level.collectAsState()
+                val karaokeModel by com.music.laya.playback.ModelDownloads.karaoke.status.collectAsState()
                 DesktopMenuRow(
                     icon = LayaIcons.KaraokeMic,
                     label = DesktopStrings["sing_along", "Sing along"],
                     value = when {
                         karaokeMono -> DesktopStrings["karaoke_mono_short", "Mono track"]
+                        // Its model still coming down on first use.
+                        karaokeOn && karaokeModel is com.music.laya.playback.ModelDownloads.State.Downloading -> DesktopStrings.format(
+                            "d_model_downloading",
+                            ((karaokeModel as com.music.laya.playback.ModelDownloads.State.Downloading).fraction * 100).roundToInt(),
+                            fallback = "Downloading… %1\$d%%",
+                        )
                         karaokeOn -> "${(karaokeLevel * 100).roundToInt()}%"
                         else -> ""
                     },
@@ -729,13 +738,17 @@ private fun DesktopSongInfo(song: Song) {
     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(song.title, style = MaterialTheme.typography.titleMedium)
         if (info == null) CircularProgressIndicator(Modifier.size(22.dp))
-        listOf(
-            DesktopStrings["song_info_album", "Album"] to (info?.album ?: song.albumName),
-            DesktopStrings["song_info_release_date", "Release date"] to (info?.releaseDate ?: info?.releaseYear),
-            DesktopStrings["song_info_views", "Plays / views"] to info?.views?.let(::compactCount),
-            DesktopStrings["song_info_likes", "Likes"] to info?.likes,
-            DesktopStrings["song_info_comments", "Comments"] to info?.comments,
-        ).forEach { (label, value) ->
+        info.rows(song).map { (field, value) ->
+            when (field) {
+                SongInfoField.ALBUM -> DesktopStrings["song_info_album", "Album"]
+                SongInfoField.RELEASE_DATE -> DesktopStrings["song_info_release_date", "Release date"]
+                SongInfoField.GENRE -> DesktopStrings["song_info_genre", "Genre"]
+                SongInfoField.FILE -> DesktopStrings["song_info_file", "File"]
+                SongInfoField.VIEWS -> DesktopStrings["song_info_views", "Plays / views"]
+                SongInfoField.LIKES -> DesktopStrings["song_info_likes", "Likes"]
+                SongInfoField.COMMENTS -> DesktopStrings["song_info_comments", "Comments"]
+            } to value
+        }.forEach { (label, value) ->
             Column {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = DesktopSecondary)
                 Text(value ?: if (info == null) "—" else DesktopStrings["song_info_unavailable", "Not available"])

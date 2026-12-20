@@ -47,7 +47,8 @@ internal class DesktopTrackAnalyzer(
     /** Analyses kept between runs, so a track measured yesterday is not measured again today. */
     private val store = AnalysisStore { DesktopAnalysisRuntime.analysisHome().toOkioPath() }
 
-    private val results = ConcurrentHashMap<String, TrackAnalysis>()
+    /** The tracks measured or asked about lately; an older one is read back from [store]. */
+    private val results = lruMap<String, TrackAnalysis>(MAX_RESULTS)
     private val running = ConcurrentHashMap.newKeySet<String>()
 
     /** Tracks the analyser could not measure. */
@@ -61,7 +62,7 @@ internal class DesktopTrackAnalyzer(
 
     private val beats by lazy {
         BeatTracker(
-            modelPath = { DesktopAnalysisRuntime.modelPath(BeatTracker.MODEL_ASSET) },
+            modelPath = { requireNotNull(com.music.laya.playback.ModelDownloads.path(com.music.laya.playback.ModelDownloads.BEAT)) { "Automix model not downloaded" } },
             inferenceThreads = { performance().inferenceThreads },
         )
     }
@@ -105,6 +106,8 @@ internal class DesktopTrackAnalyzer(
         val trackId = song.videoId
         if (trackId.isBlank()) return
         if (stopped()) return
+        // Nothing to measure with until Automix's model is downloaded.
+        if (!com.music.laya.playback.ModelDownloads.ready(com.music.laya.playback.ModelDownloads.automix)) return
         if (!DesktopAnalysisRuntime.available) {
             if (warnedNoAnalyser.compareAndSet(false, true)) {
                 DesktopTrackLog.log("automix: this build has no analyser, so nothing will be measured")
@@ -308,6 +311,8 @@ internal class DesktopTrackAnalyzer(
     }
 
     internal companion object {
+        private const val MAX_RESULTS = 64
+
 
         /** How long a track that failed to be measured waits before it is tried again. */
         const val RETRY_AFTER_MS = 60_000L

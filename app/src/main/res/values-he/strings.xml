@@ -1191,6 +1191,8 @@
     <string name="pipeline_output_device">התקן פלט</string>
 
     <string name="pipeline_source">מקור</string>
+    <string name="pipeline_upgrade">שדרוג</string>
+    <string name="pipeline_upgrade_not_used">לא בשימוש: %1$s</string>
 
     <string name="pipeline_format">פורמט</string>
 
@@ -1382,6 +1384,8 @@
     <string name="song_info_views">השמעות / צפיות</string>
     <string name="song_info_likes">לייקים</string>
     <string name="song_info_comments">תגובות</string>
+    <string name="song_info_genre">ז\'אנר</string>
+    <string name="song_info_file">קובץ</string>
     <string name="song_info_unavailable">לא זמין</string>
     <string name="song_info_error">לא ניתן לטעון חלק מהמידע.</string>
     <string name="song_info_retry">ניסיון חוזר</string>
@@ -1412,7 +1416,7 @@
     <string name="lossless_verified_toast">%1$s אומת</string>
     <string name="lossless_verify_failed">האימות נכשל</string>
     <string name="lossless_verify_unreachable">שירות האימות אינו זמין</string>
-    <string name="lossless_verify_expired_notice">האימות של %1$s פג. הפעילו אותו שוב במקורות כדי להמשיך באיכות ללא אובדן.</string>
+    <string name="lossless_verify_expired_notice">יש לאמת את %1$s מחדש. הפעילו אותו שוב במקורות כדי להמשיך באיכות ללא אובדן.</string>
     <string name="lossless_verify_expired">האימות פג · הפעילו שוב</string>
     <string name="lossless_verified_until">אומת · עד %1$s</string>
     <string name="best_part_description">דלג לחלק הכי טוב</string>
@@ -1482,4 +1486,37 @@
     <string name="crop_photo">חיתוך תמונה</string>
     <string name="add_songs">הוספת שירים</string>
     <string name="search_for_songs">חיפוש שירים</string>
+    <string name="tile_playback">הפעלה או השהיה</string>
+    <string name="tile_playing">מתנגן</string>
+    <string name="tile_paused">מושהה</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">העבירו את ההשמעה בין הטלפון הזה ל-Laya במחשב. מכשירים באותה רשת Wi-Fi יכולים למצוא את הטלפון הזה; ההתאמה דורשת את אישורכם כאן.</string>
+    <string name="connect_turn_on">הפעלת Laya Connect</string>
+    <string name="connect_choose_device">השמעה במכשיר אחר</string>
+    <string name="connect_this_device">הטלפון הזה</string>
+    <string name="connect_playing_here">מושמע כאן</string>
+    <string name="connect_bring_here">הקישו כדי להעביר לכאן את ההשמעה מ-%1$s</string>
+    <string name="connect_start_failed">לא ניתן היה להפעיל את Laya Connect ברשת הזו.</string>
+    <string name="connect_searching">מחפש את Laya ברשת הזו…</string>
+    <string name="connect_offline">לא ברשת הזו</string>
+    <string name="connect_paused">מושהה · %1$s</string>
+    <string name="connect_tap_to_play">הקישו כדי להשמיע שם</string>
+    <string name="connect_tap_to_pair">הקישו להתאמה</string>
+    <string name="connect_forget">שכח</string>
+    <string name="connect_pair_incoming">%1$s רוצה להתחבר</string>
+    <string name="connect_pair_outgoing">מתאים עם %1$s</string>
+    <string name="connect_pair_incoming_hint">ודאו שבמכשיר השני מוצג אותו קוד, ואז אשרו.</string>
+    <string name="connect_pair_outgoing_hint">ודאו ש-%1$s מציג את אותו קוד ואשרו שם.</string>
+    <string name="connect_accept">אישור</string>
+    <string name="connect_decline">דחייה</string>
+    <string name="connect_moved_to">מושמע ב-%1$s</string>
+    <string name="connect_moved_here">הועבר מ-%1$s</string>
+    <string name="connect_reason_busy">המכשיר השני עסוק בהעברה אחרת.</string>
+    <string name="connect_reason_declined">ההתאמה נדחתה.</string>
+    <string name="connect_reason_timeout">המכשיר השני לא ענה בזמן.</string>
+    <string name="connect_reason_nothing">שום דבר לא מושמע.</string>
+    <string name="connect_reason_local">לא ניתן להשמיע קבצים מהמכשיר הזה במקום אחר.</string>
+    <string name="connect_reason_party">לא זמין במהלך האזנה משותפת.</string>
+    <string name="connect_reason_version">עדכנו את Laya בשני המכשירים.</string>
+    <string name="connect_reason_unavailable">לא ניתן היה להגיע למכשיר השני.</string>
 </resources>

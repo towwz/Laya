@@ -411,3 +411,41 @@ fun MiniPlayerPreviousGlyph(tint: Color) {
 }
 
 private val NEXT_GLYPH_SIZE = 25.dp
+
+/**
+ * Preview sits in the tab bar, after Home, without being a tab: it opens over
+ * the whole window instead of swapping the page. So the bar alone counts it,
+ * and every tab keeps the index the rest of the app knows it by.
+ *
+ * The listener can take Preview ([showPreview]) and some tabs ([hidden], by index) off the bar
+ * (see [com.music.laya.data.settings.AppSettings.navPreview]); the rest close up around them.
+ */
+class PreviewInBar(
+    tabs: List<BottomTab>,
+    preview: BottomTab,
+    showPreview: Boolean = true,
+    hidden: Set<Int> = emptySet(),
+) {
+    /** The bar's entries in order: a tab by its own index, or null for Preview. */
+    private val entries: List<Int?> = buildList {
+        tabs.indices.forEach { tab ->
+            if (tab == PREVIEW_SLOT && showPreview) add(null)
+            if (tab !in hidden) add(tab)
+        }
+    }
+
+    val barTabs: List<BottomTab> = entries.map { it?.let(tabs::get) ?: preview }
+
+    /** Where tab [tab] sits on the bar; -1 while it is off the bar. */
+    fun barIndex(tab: Int): Int = entries.indexOf(tab)
+
+    /** A press on the bar at [barIndex]: Preview, or the tab there by its own index. */
+    fun select(barIndex: Int, onTab: (Int) -> Unit, onPreview: () -> Unit) {
+        if (barIndex !in entries.indices) return
+        entries[barIndex]?.let(onTab) ?: onPreview()
+    }
+
+    private companion object {
+        const val PREVIEW_SLOT = 1
+    }
+}

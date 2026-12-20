@@ -1,5 +1,6 @@
 package com.music.laya.ui.player
 
+import com.music.laya.playback.ModelDownloads
 import com.music.laya.platform.nanoTime
 import com.music.laya.platform.languageOf
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -78,6 +79,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
@@ -198,6 +201,12 @@ private fun alignsRight(text: String, alignEnd: Boolean, laneLocked: Boolean): B
     if (laneLocked) alignEnd else isRtl(text)
 
 /** Compute per-voice text style with absolute physical alignment based on the voice's own text direction. */
+/**
+ * A shadow under every lyric line, for a panel drawn straight over artwork with nothing dimming it — Android's
+ * lock screen, where white words on a white cover vanished. Null (none) everywhere else.
+ */
+val LocalLyricsShadow = staticCompositionLocalOf<Shadow?> { null }
+
 private fun voiceStyle(
     base: TextStyle,
     text: String,
@@ -1591,6 +1600,26 @@ internal fun KaraokeToggleButton(enabled: Boolean) {
         if (on && mono && !announced) PlayerPlatform.host.showMessage(monoMessage)
         announced = on && mono
     }
+    // Switched on before its model is here: say it is being fetched for first use, fill the
+    // ring with how far it has got, and say so if it fails (karaoke switches itself off then).
+    val model by ModelDownloads.karaoke.status.collectAsStateWithLifecycle()
+    val downloaded = (model as? ModelDownloads.State.Downloading)?.fraction
+    val firstUseMessage = stringResource(Res.string.karaoke_model_first_use, ModelDownloads.karaoke.megabytes)
+    val failedMessage = stringResource(Res.string.model_failed)
+    var fetching by remember { mutableStateOf(false) }
+    LaunchedEffect(downloaded != null, model == ModelDownloads.State.Failed) {
+        when {
+            downloaded != null && on && !fetching -> {
+                fetching = true
+                PlayerPlatform.host.showMessage(firstUseMessage)
+            }
+            model == ModelDownloads.State.Failed && fetching -> {
+                fetching = false
+                PlayerPlatform.host.showMessage(failedMessage)
+            }
+            downloaded == null -> fetching = false
+        }
+    }
 
     var expanded by remember { mutableStateOf(false) }
     // Bumped by every touch on the capsule, so it stays up while in use.
@@ -1682,7 +1711,15 @@ internal fun KaraokeToggleButton(enabled: Boolean) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (preparing) {
+            if (preparing && downloaded != null) {
+                CircularProgressIndicator(
+                    progress = { downloaded },
+                    modifier = Modifier.size(31.dp),
+                    color = tint,
+                    strokeWidth = 1.5.dp,
+                    trackColor = tint.copy(alpha = 0.2f),
+                )
+            } else if (preparing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(31.dp),
                     color = tint,
@@ -2461,6 +2498,7 @@ internal fun LyricsPanel(
                         lineHeight = 41.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                        shadow = LocalLyricsShadow.current,
                     )
                 } else {
                     MaterialTheme.typography.headlineMedium.copy(
@@ -2468,6 +2506,7 @@ internal fun LyricsPanel(
                         lineHeight = 38.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                        shadow = LocalLyricsShadow.current,
                     )
                 }
                 // The stack sits fractionally back and the playing line comes

@@ -252,6 +252,9 @@ internal object DesktopSignatureImages {
         return painter
     }
 
+    /** The decoded images alone, dropped; the files stay. What a window put away hands back. */
+    fun clearMemory() = memory.clear()
+
     /** Memory and disk both, dropped — what "Clear image cache" does. */
     fun clear() {
         memory.clear()

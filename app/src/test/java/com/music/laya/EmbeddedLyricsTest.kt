@@ -64,10 +64,10 @@ class EmbeddedLyricsTest {
     fun `lyrics with no timestamps show as plain lines`() {
         assertEquals(
             listOf(LyricLine(0L, "first line"), LyricLine(0L, "second line")),
-            EmbeddedLyrics.linesOf("first line\n\nsecond line\n"),
+            com.music.laya.data.lyrics.TagLyrics.linesOf("first line\n\nsecond line\n"),
         )
-        assertEquals(2, EmbeddedLyrics.linesOf(lrc)!!.size)
-        assertNull(EmbeddedLyrics.linesOf("  \n"))
+        assertEquals(2, com.music.laya.data.lyrics.TagLyrics.linesOf(lrc)!!.size)
+        assertNull(com.music.laya.data.lyrics.TagLyrics.linesOf("  \n"))
     }
 
     @Test
@@ -164,6 +164,23 @@ class EmbeddedLyricsTest {
             assertEquals(listOf("two", "words"), read[0].words.map { it.text })
             assertEquals(listOf(1_000L, 1_400L), read[0].words.map { it.startMs })
             assertEquals(2_000L, read[0].endMs)
+        }
+    }
+
+    @Test
+    fun `a lyrics swap replaces the old lyrics and keeps the cover, in all three containers`() {
+        val cover = ByteArray(40) { (it * 7 + 3).toByte() }
+        fun count(bytes: ByteArray, needle: ByteArray) =
+            (0..bytes.size - needle.size).count { i -> needle.indices.all { bytes[i + it] == needle[it] } }
+        val swapped = listOf(
+            Mp4Tagger.tag(Mp4Tagger.tag(minimalMp4(), "t", "a", null, "[00:01.00]old", cover, false), "t", "a", null, "[00:02.00]new", null, false),
+            FlacTagger.tag(FlacTagger.tag(minimalFlac(), "t", "a", null, "[00:01.00]old", cover, "image/jpeg"), "t", "a", null, "[00:02.00]new", null, "image/jpeg"),
+            WebmTagger.tag(WebmTagger.tag(minimalWebm(), "t", "a", null, "[00:01.00]old", cover, "image/jpeg"), "t", "a", null, "[00:02.00]new", null, "image/jpeg"),
+        )
+        for (bytes in swapped) {
+            assertEquals("[00:02.00]new", EmbeddedLyrics.fromBytes(bytes))
+            assertEquals(0, count(bytes, "old".toByteArray()))
+            assertEquals(1, count(bytes, cover))
         }
     }
 

@@ -1168,6 +1168,8 @@
     <string name="pipeline_output_device">Perangkat keluaran</string>
 
     <string name="pipeline_source">Sumber</string>
+    <string name="pipeline_upgrade">Peningkatan</string>
+    <string name="pipeline_upgrade_not_used">Tidak dipakai: %1$s</string>
 
     <string name="pipeline_format">Format</string>
 
@@ -1357,6 +1359,8 @@
     <string name="song_info_views">Pemutaran / penayangan</string>
     <string name="song_info_likes">Suka</string>
     <string name="song_info_comments">Komentar</string>
+    <string name="song_info_genre">Genre</string>
+    <string name="song_info_file">File</string>
     <string name="song_info_unavailable">Tidak tersedia</string>
     <string name="song_info_error">Sebagian informasi tidak dapat dimuat.</string>
     <string name="song_info_retry">Coba lagi</string>
@@ -1387,7 +1391,7 @@
     <string name="lossless_verified_toast">%1$s terverifikasi</string>
     <string name="lossless_verify_failed">Verifikasi gagal</string>
     <string name="lossless_verify_unreachable">Layanan verifikasi tidak dapat dijangkau</string>
-    <string name="lossless_verify_expired_notice">Verifikasi %1$s kedaluwarsa. Nyalakan lagi di Sumber agar tetap lossless.</string>
+    <string name="lossless_verify_expired_notice">%1$s perlu diverifikasi ulang. Nyalakan lagi di Sumber agar tetap lossless.</string>
     <string name="lossless_verify_expired">Verifikasi kedaluwarsa · nyalakan lagi</string>
     <string name="lossless_verified_until">Terverifikasi · hingga %1$s</string>
     <string name="best_part_description">Lompat ke bagian terbaik</string>
@@ -1457,4 +1461,37 @@
     <string name="crop_photo">Pangkas foto</string>
     <string name="add_songs">Tambah lagu</string>
     <string name="search_for_songs">Cari lagu</string>
+    <string name="tile_playback">Putar atau Jeda</string>
+    <string name="tile_playing">Diputar</string>
+    <string name="tile_paused">Dijeda</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Pindahkan pemutaran antara ponsel ini dan Laya di komputer Anda. Perangkat di jaringan Wi-Fi yang sama dapat menemukan ponsel ini; pemasangan perlu persetujuan Anda di sini.</string>
+    <string name="connect_turn_on">Aktifkan Laya Connect</string>
+    <string name="connect_choose_device">Putar di perangkat lain</string>
+    <string name="connect_this_device">Ponsel ini</string>
+    <string name="connect_playing_here">Diputar di sini</string>
+    <string name="connect_bring_here">Ketuk untuk memindahkan pemutaran dari %1$s ke sini</string>
+    <string name="connect_start_failed">Laya Connect tidak dapat dimulai di jaringan ini.</string>
+    <string name="connect_searching">Mencari Laya di jaringan ini…</string>
+    <string name="connect_offline">Tidak di jaringan ini</string>
+    <string name="connect_paused">Dijeda · %1$s</string>
+    <string name="connect_tap_to_play">Ketuk untuk memutar di sana</string>
+    <string name="connect_tap_to_pair">Ketuk untuk memasangkan</string>
+    <string name="connect_forget">Lupakan</string>
+    <string name="connect_pair_incoming">%1$s ingin terhubung</string>
+    <string name="connect_pair_outgoing">Memasangkan dengan %1$s</string>
+    <string name="connect_pair_incoming_hint">Pastikan perangkat lain menampilkan kode yang sama, lalu terima.</string>
+    <string name="connect_pair_outgoing_hint">Pastikan %1$s menampilkan kode yang sama dan terima di sana.</string>
+    <string name="connect_accept">Terima</string>
+    <string name="connect_decline">Tolak</string>
+    <string name="connect_moved_to">Diputar di %1$s</string>
+    <string name="connect_moved_here">Dipindahkan dari %1$s</string>
+    <string name="connect_reason_busy">Perangkat lain sedang sibuk dengan pemindahan lain.</string>
+    <string name="connect_reason_declined">Pemasangan ditolak.</string>
+    <string name="connect_reason_timeout">Perangkat lain tidak menjawab tepat waktu.</string>
+    <string name="connect_reason_nothing">Tidak ada yang diputar.</string>
+    <string name="connect_reason_local">File di perangkat ini tidak dapat diputar di tempat lain.</string>
+    <string name="connect_reason_party">Tidak tersedia saat Dengarkan Bersama.</string>
+    <string name="connect_reason_version">Perbarui Laya di kedua perangkat.</string>
+    <string name="connect_reason_unavailable">Tidak dapat menjangkau perangkat lain.</string>
 </resources>

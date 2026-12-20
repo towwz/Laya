@@ -1146,6 +1146,8 @@
     <string name="pipeline_output_device">Çıkış Cihazı</string>
 
     <string name="pipeline_source">Kaynak</string>
+    <string name="pipeline_upgrade">Yükseltme</string>
+    <string name="pipeline_upgrade_not_used">Kullanılmadı: %1$s</string>
 
     <string name="pipeline_format">Biçim</string>
 
@@ -1269,6 +1271,8 @@
     <string name="song_info_views">Dinlenme / görüntülenme</string>
     <string name="song_info_likes">Beğeniler</string>
     <string name="song_info_comments">Yorumlar</string>
+    <string name="song_info_genre">Tür</string>
+    <string name="song_info_file">Dosya</string>
     <string name="song_info_unavailable">Mevcut değil</string>
     <string name="song_info_error">Bazı bilgiler yüklenemedi.</string>
     <string name="song_info_retry">Tekrar dene</string>
@@ -1367,7 +1371,7 @@
     <string name="lossless_verified_toast">%1$s doğrulandı</string>
     <string name="lossless_verify_failed">Doğrulama başarısız</string>
     <string name="lossless_verify_unreachable">Doğrulama hizmetine ulaşılamıyor</string>
-    <string name="lossless_verify_expired_notice">%1$s doğrulamasının süresi doldu. Kayıpsız dinlemeye devam etmek için Kaynaklar\'da yeniden açın.</string>
+    <string name="lossless_verify_expired_notice">%1$s yeniden doğrulanmalı. Kayıpsız dinlemeye devam etmek için Kaynaklar\'da yeniden açın.</string>
     <string name="lossless_verify_expired">Doğrulamanın süresi doldu · yeniden açın</string>
     <string name="lossless_verified_until">Doğrulandı · %1$s tarihine kadar</string>
     <string name="best_part_description">En iyi bölüme atla</string>
@@ -1437,4 +1441,37 @@
     <string name="crop_photo">Fotoğrafı kırp</string>
     <string name="add_songs">Şarkı ekle</string>
     <string name="search_for_songs">Şarkı ara</string>
+    <string name="tile_playback">Oynat veya Duraklat</string>
+    <string name="tile_playing">Çalıyor</string>
+    <string name="tile_paused">Duraklatıldı</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Çalmayı bu telefon ile bilgisayarınızdaki Laya arasında aktarın. Aynı Wi-Fi ağındaki cihazlar bu telefonu bulabilir; eşleştirme için burada onayınız gerekir.</string>
+    <string name="connect_turn_on">Laya Connect\'i aç</string>
+    <string name="connect_choose_device">Başka bir cihazda çal</string>
+    <string name="connect_this_device">Bu telefon</string>
+    <string name="connect_playing_here">Burada çalıyor</string>
+    <string name="connect_bring_here">%1$s üzerindeki çalmayı buraya almak için dokunun</string>
+    <string name="connect_start_failed">Laya Connect bu ağda başlatılamadı.</string>
+    <string name="connect_searching">Bu ağda Laya aranıyor…</string>
+    <string name="connect_offline">Bu ağda değil</string>
+    <string name="connect_paused">Duraklatıldı · %1$s</string>
+    <string name="connect_tap_to_play">Orada çalmak için dokunun</string>
+    <string name="connect_tap_to_pair">Eşleştirmek için dokunun</string>
+    <string name="connect_forget">Unut</string>
+    <string name="connect_pair_incoming">%1$s bağlanmak istiyor</string>
+    <string name="connect_pair_outgoing">%1$s ile eşleştiriliyor</string>
+    <string name="connect_pair_incoming_hint">Diğer cihazda aynı kodun göründüğünü kontrol edin, ardından kabul edin.</string>
+    <string name="connect_pair_outgoing_hint">%1$s üzerinde aynı kodun göründüğünü kontrol edin ve orada kabul edin.</string>
+    <string name="connect_accept">Kabul et</string>
+    <string name="connect_decline">Reddet</string>
+    <string name="connect_moved_to">%1$s üzerinde çalıyor</string>
+    <string name="connect_moved_here">%1$s cihazından alındı</string>
+    <string name="connect_reason_busy">Diğer cihaz başka bir aktarımla meşgul.</string>
+    <string name="connect_reason_declined">Eşleştirme reddedildi.</string>
+    <string name="connect_reason_timeout">Diğer cihaz zamanında yanıt vermedi.</string>
+    <string name="connect_reason_nothing">Hiçbir şey çalmıyor.</string>
+    <string name="connect_reason_local">Bu cihazdaki dosyalar başka yerde çalınamaz.</string>
+    <string name="connect_reason_party">Birlikte Dinle sırasında kullanılamaz.</string>
+    <string name="connect_reason_version">Laya\'yı iki cihazda da güncelleyin.</string>
+    <string name="connect_reason_unavailable">Diğer cihaza ulaşılamadı.</string>
 </resources>

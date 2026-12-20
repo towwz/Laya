@@ -8,6 +8,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
 import com.music.laya.R
@@ -86,7 +88,7 @@ private val TV_SETTINGS_SECTIONS = listOf(
     R.string.tv_settings_section_app to listOf(TvSettingsPage.ACCOUNT, TvSettingsPage.CONNECTIONS, TvSettingsPage.GENERAL),
 )
 
-private enum class SettingsSheet { Spotify, Theme, RefreshRate, Equalizer, Reverb, Scrobbling, LyricsSources, Sources, SignatureApi, Update, About }
+private enum class SettingsSheet { Spotify, Theme, RefreshRate, Equalizer, Reverb, Scrobbling, LyricsSources, Sources, SignatureApi, Update, About, ListenTogether }
 
 
 /**
@@ -115,6 +117,7 @@ fun TvSettingsScreen(
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsState()
     val hideAiSongs by AppSettings.hideAiSongs.collectAsState()
     val skipSilence by AppSettings.skipSilence.collectAsState()
+    val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsState()
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val reverbEnabled by AppSettings.reverbEnabled.collectAsState()
     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
@@ -160,11 +163,20 @@ fun TvSettingsScreen(
     val listState = rememberLazyListState()
     val listFocus = remember { FocusRequester() }
     var pageOpened by remember { mutableStateOf(false) }
+    // The front list's place, kept while a category is open so Back returns to it (#106).
+    var frontIndex by rememberSaveable { mutableIntStateOf(0) }
+    var frontOffset by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(page) {
-        if (!pageOpened) { pageOpened = true; return@LaunchedEffect }
-        listState.scrollToItem(0)
-        withFrameNanos { }
-        runCatching { listFocus.requestFocus() }
+        if (pageOpened) {
+            if (page == null) listState.scrollToItem(frontIndex, frontOffset) else listState.scrollToItem(0)
+            withFrameNanos { }
+            runCatching { listFocus.requestFocus() }
+        }
+        pageOpened = true
+        if (page == null) {
+            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                .collect { (index, offset) -> frontIndex = index; frontOffset = offset }
+        }
     }
     BackHandler(enabled = page != null && sheet == null) { page = null }
     val update by AppUpdateChecker.available.collectAsState()
@@ -279,6 +291,14 @@ fun TvSettingsScreen(
                 )
             }
             item {
+                TvModelRow(R.string.tv_automix_model, com.music.laya.playback.ModelDownloads.automix, { blurb = it }) {
+                    AppSettings.setSmartFadeEnabled(false)
+                }
+            }
+            item {
+                TvModelRow(R.string.tv_karaoke_model, com.music.laya.playback.ModelDownloads.karaoke, { blurb = it }) {}
+            }
+            item {
                 TvListRow(
                     title = stringResource(R.string.crossfade),
                     value = if (crossfade > 0) stringResource(R.string.tv_seconds_short, crossfade) else stringResource(R.string.off),
@@ -326,6 +346,14 @@ fun TvSettingsScreen(
                     value = onOff(skipSilence),
                     onFocused = { blurb = context.getString(R.string.tv_blurb_skip_silence) },
                     onClick = { AppSettings.setSkipSilence(!skipSilence) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = stringResource(R.string.tv_youtube_premium_audio),
+                    value = onOff(youtubePremiumAudio),
+                    onFocused = { blurb = context.getString(R.string.tv_blurb_youtube_premium_audio) },
+                    onClick = { AppSettings.setYoutubePremiumAudio(!youtubePremiumAudio) },
                 )
             }
 
@@ -608,6 +636,14 @@ fun TvSettingsScreen(
                     onClick = { sheet = SettingsSheet.Scrobbling },
                 )
             }
+            item {
+                TvListRow(
+                    title = stringResource(R.string.listen_together),
+                    value = party.code?.let { stringResource(R.string.listen_together_in_party, it) },
+                    onFocused = { blurb = context.getString(R.string.listen_together_subtitle) },
+                    onClick = { sheet = SettingsSheet.ListenTogether },
+                )
+            }
 
             }
             if (page == TvSettingsPage.GENERAL) {
@@ -653,9 +689,43 @@ fun TvSettingsScreen(
         SettingsSheet.SignatureApi -> TvSignatureApiDialog(onDismiss = { sheet = null })
         SettingsSheet.Update -> update?.let { TvUpdateDialog(update = it, onDismiss = { sheet = null }) }
         SettingsSheet.About -> TvAboutDialog(onDismiss = { sheet = null })
+        SettingsSheet.ListenTogether -> com.music.laya.ui.tv.dialogs.TvListenTogetherDialog(onDismiss = { sheet = null })
         null -> Unit
     }
 }
 
 @Composable
 private fun onOff(value: Boolean) = if (value) stringResource(R.string.tv_on) else stringResource(R.string.off)
+
+/** A downloadable model: select to download, or to delete one that is here (which turns its feature off). */
+@Composable
+private fun TvModelRow(
+    title: Int,
+    pack: com.music.laya.playback.ModelDownloads.Pack,
+    onBlurb: (String) -> Unit,
+    onDeleted: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val state by pack.status.collectAsState()
+    TvListRow(
+        title = stringResource(title),
+        subtitle = when (val s = state) {
+            com.music.laya.playback.ModelDownloads.State.Missing -> stringResource(R.string.tv_model_missing, pack.megabytes)
+            is com.music.laya.playback.ModelDownloads.State.Downloading ->
+                stringResource(R.string.tv_model_downloading, (s.fraction * 100).toInt())
+            com.music.laya.playback.ModelDownloads.State.Ready -> stringResource(R.string.tv_model_ready, pack.megabytes)
+            com.music.laya.playback.ModelDownloads.State.Failed -> stringResource(R.string.tv_model_failed)
+        },
+        onFocused = { onBlurb(context.getString(R.string.tv_blurb_model)) },
+        onClick = {
+            when (state) {
+                com.music.laya.playback.ModelDownloads.State.Ready -> {
+                    onDeleted()
+                    com.music.laya.playback.ModelDownloads.delete(pack)
+                }
+                is com.music.laya.playback.ModelDownloads.State.Downloading -> Unit
+                else -> com.music.laya.playback.ModelDownloads.download(pack)
+            }
+        },
+    )
+}

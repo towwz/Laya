@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.music.laya.ui.components.PAGE_GUTTER
 import com.music.laya.ui.components.SourceQualityBadge
 import com.music.laya.ui.components.sourceQualityBadge
@@ -283,6 +284,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -342,6 +344,7 @@ import com.music.laya.ui.screens.liveLibraryShelf
 import com.music.laya.sharedui.resources.Res as SharedRes
 import com.music.laya.sharedui.resources.ic_youtube_music
 import com.music.laya.sharedui.resources.spotify_logo
+import com.music.laya.data.model.withFeedAhead
 import com.music.laya.data.model.withoutRepeatsOf
 import com.music.laya.data.settings.AutomixPerformanceMode
 import com.music.laya.data.settings.LastPlayerScreen
@@ -676,9 +679,17 @@ fun LayaDesktopApp() {
     val navHistory = remember { mutableStateListOf<DesktopNavEntry>() }
     /** Set while [goBack] puts a place back, so that move is not itself recorded as a visit. */
     val navRestoring = remember { booleanArrayOf(false) }
+    // Saved page state per place in [navHistory] (#106), and the pages Back returns to, so a
+    // return is the page as it was rather than a reload that starts it from the top.
+    val placeStates = rememberSaveableStateHolder()
+    val seenPlaceKeys = remember { mutableSetOf<String>() }
+    val artistPages = remember { mutableMapOf<String, ArtistPage>() }
+    val moodPages = remember { mutableMapOf<String, List<HomeShelf>>() }
     /** Opens a song's menu at the pointer; set by the pages' menu host once it is in place. */
     var pageMenu by remember { mutableStateOf<(Song) -> Unit>({}) }
     val homeSeenTitles = remember { HashSet<String>() }
+    /** The supplementary feeds' shelf titles, which Home's own feed is laid in ahead of. */
+    val homeSupplementTitles = remember { HashSet<String>() }
     var homeGeneration by remember { mutableStateOf(0) }
     var homeIdentity by remember { mutableStateOf<String?>(null) }
     var exploreState by remember { mutableStateOf<UiState<List<MoodGenreSection>>>(UiState.Loading) }
@@ -789,6 +800,7 @@ fun LayaDesktopApp() {
     var dolbyAtmos by remember { mutableStateOf(persistence.boolean("dolby_atmos", true)) }
     var skipSilence by remember { mutableStateOf(persistence.boolean("skip_silence", false)) }
     var outputPrecision by remember { mutableStateOf(persistence.string("output_precision", "PCM_16")) }
+    var exclusiveOutput by remember { mutableStateOf(persistence.boolean("exclusive_output", false)) }
     // The blob backdrop the mesh replaced, kept as an opt-out.
     var legacyMeshGradient by remember { mutableStateOf(persistence.boolean("legacy_mesh_gradient", false)) }
     var animatedCanvas by remember { mutableStateOf(persistence.boolean("animated_canvas", true)) }
@@ -944,7 +956,7 @@ fun LayaDesktopApp() {
             DesktopPlayerHost.showMessage(
                 DesktopStrings.format(
                     "lossless_verify_expired_notice", provider.label,
-                    fallback = "${provider.label} verification expired. Turn it on again in Sources to keep lossless.",
+                    fallback = "${provider.label} needs verifying again. Turn it on again in Sources to keep lossless.",
                 ),
             )
         }
@@ -1706,6 +1718,16 @@ fun LayaDesktopApp() {
      * Shuffle rearranges the queue rather than switching playback to a hidden random order, so what
      * the queue shows stays what plays.
      */
+    // The Play button: the list in order, as Shuffle is the list shuffled. Shuffle left on from an earlier Shuffle
+    // would otherwise reorder it (#97); playSongs replaces the queue, so there is nothing to put back in order.
+    fun playInOrder(songs: List<Song>, source: DesktopQueueSource?) {
+        if (shuffle && !DesktopListenTogether.state.value.controlsLocked) {
+            shuffle = false
+            persistence.saveBoolean("shuffle", false)
+        }
+        playSongs(songs, 0, source)
+    }
+
     fun setShuffle(enabled: Boolean) {
         if (DesktopListenTogether.state.value.controlsLocked) return
         shuffle = enabled
@@ -1968,7 +1990,25 @@ fun LayaDesktopApp() {
                         song?.let { startSong(it, true) }
                     }
                 } else {
-                    playNext()
+                    val sync = partySyncHolder[0]
+                    if (sync == null || !DesktopListenTogether.state.value.inParty) {
+                        playNext()
+                    } else {
+                        // In a party the next track is the party's: follow it if another device
+                        // already moved on, and say so only if this one got there first. On the UI
+                        // thread, where the party's own reconcile runs, not this audio thread.
+                        val ended = playbackEngine.state.value.song?.videoId
+                        scope.launch {
+                            if (!sync.followsPartyAfter(ended)) {
+                                sync.advancingFrom = ended
+                                try {
+                                    playNext()
+                                } finally {
+                                    sync.advancingFrom = null
+                                }
+                            }
+                        }
+                    }
                 }
             },
             onCrossfaded = { song ->
@@ -2062,6 +2102,28 @@ fun LayaDesktopApp() {
         }
         playbackEngine.pause()
         partySync.onLocalIntent()
+    }
+    // Laya Connect's one hook here: the window's player, driven through the window's own paths.
+    DisposableEffect(playbackEngine) {
+        val connectPlayer = DesktopConnectPlayer(
+            engine = playbackEngine,
+            queue = { liveQueue.songs to liveQueue.index },
+            load = { songs, index, startAtMs ->
+                liveQueue = DesktopQueue.startingAt(songs, index)
+                preShuffleOrder = emptyList()
+                liveQueue.current?.let { song ->
+                    selectedSong = song
+                    saveQueue()
+                    playbackEngine.load(song, playWhenReady = true, startAtMs = startAtMs)
+                }
+            },
+            play = { playFromUser() },
+            pause = { pauseFromUser() },
+            next = { playNext() },
+            previous = { playPrevious() },
+        )
+        DesktopConnect.attach(connectPlayer)
+        onDispose { DesktopConnect.detach(connectPlayer) }
     }
     // The queue comes back from the last run; so does the track it was on, loaded paused so the
     // player shows it and play picks up from there.
@@ -2165,8 +2227,22 @@ fun LayaDesktopApp() {
             DesktopMacMedia.stop()
         }
     }
+    // Previous / Play-Pause / Next under the taskbar preview (Windows); see DesktopTaskbarButtons.
+    DisposableEffect(playbackEngine) {
+        val taskbar = DesktopTaskbarButtons.Controller(
+            onPrevious = ::playPrevious,
+            onPlayPause = ::togglePlayPauseFromUser,
+            onNext = ::playNext,
+        )
+        DesktopTaskbarButtons.bind(taskbar)
+        onDispose { DesktopTaskbarButtons.unbind(taskbar) }
+    }
 
-    LaunchedEffect(playbackSpeed) { playbackEngine.setPlaybackSpeed(playbackSpeed) }
+    // In a party every device runs on the party's clock: no speed change, no skipped silences
+    // (the listener's settings stay saved and come back on leaving).
+    LaunchedEffect(playbackSpeed, partyState.inParty) {
+        playbackEngine.setPlaybackSpeed(if (partyState.inParty) 1f else playbackSpeed)
+    }
     LaunchedEffect(volume) { playbackEngine.setVolume(volume) }
     LaunchedEffect(audioQuality) { playbackEngine.setAudioQuality(audioQuality.name) }
     LaunchedEffect(automixPerformance) {
@@ -2193,10 +2269,11 @@ fun LayaDesktopApp() {
     val karaokeEnabled by com.music.laya.playback.Karaoke.enabled.collectAsState()
     val karaokeWarm by com.music.laya.playback.Karaoke.warm.collectAsState()
     LaunchedEffect(karaokeEnabled, karaokeWarm) { playbackEngine.setKaraoke(karaokeEnabled) }
-    LaunchedEffect(spatialAudio, skipSilence, outputPrecision) {
+    LaunchedEffect(spatialAudio, skipSilence, outputPrecision, exclusiveOutput, partyState.inParty) {
         playbackEngine.setSpatialAudio(spatialAudio)
-        playbackEngine.setSkipSilence(skipSilence)
+        playbackEngine.setSkipSilence(skipSilence && !partyState.inParty)
         playbackEngine.setOutputPrecision(outputPrecision)
+        playbackEngine.setExclusiveOutput(exclusiveOutput && (DesktopPlatform.isWindows || DesktopPlatform.isMac))
     }
     // Not while listening together, exactly as on the phone: a blend starts the next track early,
     // by a length this computer decides from its own copy of the audio, so every member would begin
@@ -2563,10 +2640,23 @@ fun LayaDesktopApp() {
                 }
             },
         ).fold(
-            onSuccess = { lyrics = it },
+            onSuccess = {
+                lyrics = it
+                // A provider's lyrics for a download (picked, searched for, or found where it had none) replace
+                // the ones it was saved with: shown first from now on, and written into the file once it stops.
+                if (it.source != DesktopLyricsClient.DOWNLOADED &&
+                    withContext(Dispatchers.IO) { DesktopDownloadManager.isDownloaded(current) }
+                ) {
+                    com.music.laya.data.lyrics.SavedLyrics.replace(current.videoId, it.lines)
+                }
+            },
             onFailure = { lyricsError = it.message ?: "Lyrics unavailable" },
         )
         lyricsLoading = false
+    }
+    // Lyrics picked for a download go into its file once it is no longer the one playing.
+    LaunchedEffect(playback.song?.videoId) {
+        com.music.laya.data.lyrics.SavedLyrics.flush(playback.song?.videoId)
     }
 
     // A manual ask from the song menu's lyrics drawer, for a track whose automatic
@@ -2664,6 +2754,9 @@ fun LayaDesktopApp() {
                     a.first.positionMs / 5_000 == b.first.positionMs / 5_000
             }
             .collect { (state, _) -> DesktopMacMedia.publish(state) }
+    }
+    LaunchedEffect(playback.isPlaying, playback.song != null) {
+        DesktopTaskbarButtons.publish(playback.isPlaying, playback.song != null)
     }
     LaunchedEffect(systemArt) { mprisController.refreshArt() }
     // Refetched on opening the page rather than cached for the session: the
@@ -2845,7 +2938,10 @@ fun LayaDesktopApp() {
         } else {
             DesktopSearchClient.artistPage(target.browseId)
         }).fold(
-            onSuccess = { artistState = UiState.Success(it) },
+            onSuccess = {
+                artistPages[target.browseId] = it
+                artistState = UiState.Success(it)
+            },
             onFailure = { artistState = UiState.Error(it.message ?: "Could not open ${target.name}") },
         )
     }
@@ -3249,7 +3345,16 @@ fun LayaDesktopApp() {
      * that repeats one's releases — the phone's `publishHomeShelves`. Recently Played is
      * [prepend]ed and replaces any stale copy the core feed carried.
      */
-    fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
+    /**
+     * @param feed Home's own feed, laid in ahead of the supplementary feeds' shelves whichever came
+     *   first, so its sections (Listen again among them) are not pushed below them (#104).
+     */
+    fun publishHomeShelves(
+        shelves: List<HomeShelf>,
+        prepend: Boolean = false,
+        feed: Boolean = false,
+        supplement: Boolean = false,
+    ) {
         val existing = (homeState as? UiState.Success)?.data.orEmpty()
         if (prepend) {
             val replacing = shelves.map { it.title.lowercase() }.toSet()
@@ -3259,7 +3364,11 @@ fun LayaDesktopApp() {
         }
         val added = shelves.withoutRepeatsOf(existing)
             .filter { it.items.isNotEmpty() && homeSeenTitles.add(it.title.lowercase()) }
-        if (added.isNotEmpty()) homeState = UiState.Success(existing + added)
+        if (supplement) added.mapTo(homeSupplementTitles) { it.title.lowercase() }
+        if (added.isEmpty()) return
+        homeState = UiState.Success(
+            if (feed) existing.withFeedAhead(added, homeSupplementTitles) else existing + added,
+        )
     }
 
     /**
@@ -3278,6 +3387,7 @@ fun LayaDesktopApp() {
         homeState = UiState.Loading
         homeContinuation = null
         homeSeenTitles.clear()
+        homeSupplementTitles.clear()
         homeLoadingMore = false
         homeRecentsLoading = signedIn
         scope.launch {
@@ -3285,8 +3395,13 @@ fun LayaDesktopApp() {
                 DesktopSearchClient.home().fold(
                     onSuccess = { feed ->
                         if (generation != homeGeneration) return@fold
-                        homeContinuation = feed.continuation
-                        publishHomeShelves(feed.shelves)
+                        publishHomeShelves(feed.shelves, feed = true)
+                        // The second page at once, not on scroll: YouTube often keeps "Listen
+                        // again" (the Replay Mix) there (#104). The scroll token waits for it.
+                        val second = feed.continuation?.let { DesktopSearchClient.moreHome(it).getOrNull() }
+                        if (generation != homeGeneration) return@fold
+                        second?.let { publishHomeShelves(it.shelves, feed = true) }
+                        homeContinuation = if (second != null) second.continuation else feed.continuation
                     },
                     onFailure = {
                         if (generation == homeGeneration && homeState !is UiState.Success) {
@@ -3309,7 +3424,7 @@ fun LayaDesktopApp() {
             DesktopSearchClient.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
                 launch {
                     DesktopSearchClient.homeSupplement(browseId).onSuccess { shelves ->
-                        if (generation == homeGeneration) publishHomeShelves(shelves)
+                        if (generation == homeGeneration) publishHomeShelves(shelves, supplement = true)
                     }
                 }
             }
@@ -3626,6 +3741,14 @@ fun LayaDesktopApp() {
 
     fun renameOpenPlaylist(title: String) {
         val collection = openedCollection ?: return
+        // Kept on this computer: renamed here and nowhere else.
+        if (isLocalPlaylist(collection)) {
+            playlists = playlists.map { if (it.id == collection.browseId) it.copy(title = title) else it }
+            persistence.savePlaylists(playlists)
+            openedCollection = collection.copy(title = title)
+            closePlaylistDialogs()
+            return
+        }
         playlistBusy = true
         playlistError = null
         scope.launch {
@@ -3654,6 +3777,14 @@ fun LayaDesktopApp() {
 
     fun deleteOpenPlaylist() {
         val collection = openedCollection ?: return
+        // Kept on this computer: nothing to ask a service.
+        if (isLocalPlaylist(collection)) {
+            playlists = playlists.filterNot { it.id == collection.browseId }
+            persistence.savePlaylists(playlists)
+            closePlaylistDialogs()
+            openedCollection = null
+            return
+        }
         playlistBusy = true
         playlistError = null
         scope.launch {
@@ -3791,6 +3922,18 @@ fun LayaDesktopApp() {
         settings = overlays.settingsPage,
     )
 
+    LaunchedEffect(navHistory.size, here().stateKey) {
+        val live = navHistory.mapTo(HashSet()) { it.stateKey } + here().stateKey
+        seenPlaceKeys.filter { it !in live }.forEach {
+            placeStates.removeState(it)
+            seenPlaceKeys -= it
+        }
+        val artists = (navHistory + here()).mapNotNullTo(HashSet()) { it.artist?.browseId }
+        artistPages.keys.retainAll(artists)
+        val moods = (navHistory + here()).mapNotNullTo(HashSet()) { it.mood?.let { m -> m.browseId + m.params } }
+        moodPages.keys.retainAll(moods)
+    }
+
     // Every move between places is a visit, however it was made — the sidebar, a card, a search
     // hit, the player's credits. The place left is what back returns to.
     LaunchedEffect(Unit) {
@@ -3824,13 +3967,15 @@ fun LayaDesktopApp() {
         libraryShowAll = entry.showAll
         if (entry.mood != selectedMoodGenre) {
             selectedMoodGenre = entry.mood
-            moodGenreShelves = UiState.Loading
+            moodGenreShelves = entry.mood?.let { moodPages[it.browseId + it.params] }
+                ?.let { UiState.Success(it) } ?: UiState.Loading
         }
         if (entry.artist != openedArtist) {
             openedArtist = entry.artist
             if (entry.artist != null) {
-                artistState = UiState.Loading
-                artistReloads++
+                val kept = artistPages[entry.artist.browseId]
+                artistState = kept?.let { UiState.Success(it) } ?: UiState.Loading
+                if (kept == null) artistReloads++
             }
         }
     }
@@ -3845,6 +3990,7 @@ fun LayaDesktopApp() {
         if (moodGenreShelves !is UiState.Loading) return@LaunchedEffect
         DesktopSearchClient.moodGenreShelves(item.browseId, item.params).fold(
             onSuccess = { shelves ->
+                if (shelves.isNotEmpty()) moodPages[item.browseId + item.params] = shelves
                 moodGenreShelves = if (shelves.isEmpty()) {
                     UiState.Error("Nothing to explore here yet")
                 } else {
@@ -3953,6 +4099,7 @@ fun LayaDesktopApp() {
             },
             pipeline = playbackEngine.pipeline(),
             onDismiss = onDismiss,
+            mediaId = playback.song?.videoId,
         )
     }
 
@@ -4353,6 +4500,8 @@ fun LayaDesktopApp() {
                                 queue = liveQueue.songs,
                                 queueIndex = liveQueue.index,
                                 autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
+                                autoplayPausedByRepeat = DesktopAutoplay.enabled(partyState, autoplay) &&
+                                    repeatMode == DesktopRepeatMode.ALL,
                                 onJumpTo = ::playQueueIndex,
                                 onRemove = ::removeFromQueue,
                                 onMove = ::moveInQueue,
@@ -4721,7 +4870,7 @@ fun LayaDesktopApp() {
                     openedCollection?.takeIf { addingSongs }?.let { page ->
                         AddSongsDialog(
                             browseId = page.browseId,
-                            alreadyIn = page.songs.mapTo(HashSet()) { it.videoId },
+                            alreadyIn = page.songs.flatMapTo(HashSet()) { listOfNotNull(it.videoId, it.setVideoId) },
                             title = DesktopStrings["add_songs", "Add songs"],
                             placeholder = DesktopStrings["search_for_songs", "Search for songs"],
                             doneLabel = DesktopStrings["done", "Done"],
@@ -4735,6 +4884,22 @@ fun LayaDesktopApp() {
                             },
                             onDismiss = { addingSongs = false },
                             artwork = { url, modifier -> DesktopArtwork(url, modifier) },
+                            // A playlist kept on this computer: its audio files first, and every song stays here.
+                            device = page.takeIf(::isLocalPlaylist)?.let {
+                                com.music.laya.ui.addsongs.DeviceSongs(
+                                    tabLabel = "This computer",
+                                    searchTabLabel = DesktopStrings["youtube_music", "YouTube Music"],
+                                    emptyLabel = "No audio files found",
+                                    load = { withContext(Dispatchers.IO) { DesktopLocalMusic.scan() } },
+                                    add = { song ->
+                                        playlists = playlists.map { p ->
+                                            if (p.id == page.browseId) p.copy(songs = (p.songs + song).distinctBy(Song::videoId)) else p
+                                        }
+                                        persistence.savePlaylists(playlists)
+                                        ""
+                                    },
+                                )
+                            },
                         )
                     }
                     if (overlays.rename) {
@@ -4750,6 +4915,7 @@ fun LayaDesktopApp() {
                         DesktopDeletePlaylistDialog(
                             title = openedCollection?.title.orEmpty(),
                             spotify = openedCollection?.browseId?.startsWith(SPOTIFY_PAGE_PREFIX) == true,
+                            local = openedCollection?.let(::isLocalPlaylist) == true,
                             busy = playlistBusy,
                             error = playlistError,
                             onDelete = ::deleteOpenPlaylist,
@@ -4798,6 +4964,7 @@ fun LayaDesktopApp() {
                     if (overlays.audioOutput) {
                         DesktopAudioOutputDialog(onDismiss = { overlays.audioOutput = false })
                     }
+                    DesktopConnectOverlay()
                     if (overlays.pipeline) {
                         DesktopAudioPipelineDialog(
                             format = playback.streamFormat,
@@ -4806,6 +4973,7 @@ fun LayaDesktopApp() {
                             },
                             pipeline = playbackEngine.pipeline(),
                             onDismiss = { overlays.pipeline = false },
+                            mediaId = playback.song?.videoId,
                         )
                     }
                 },
@@ -4844,6 +5012,11 @@ fun LayaDesktopApp() {
                             }
                         },
                 ) {
+                    // Each place keeps its saved state — a shelf row's offset, a page's scroll —
+                    // while the window is somewhere else, so Back finds it as it was left (#106).
+                    val placeKey = here().stateKey
+                    seenPlaceKeys += placeKey
+                    placeStates.SaveableStateProvider(placeKey) {
                     when {
                         // Settings and its pages stand in for the page, held to the width the
                         // Settings card had. Its prompts are still cards, over the page.
@@ -4982,6 +5155,11 @@ fun LayaDesktopApp() {
                                         outputPrecision = it
                                         persistence.saveString("output_precision", it)
                                     },
+                                    exclusiveOutput = exclusiveOutput,
+                                    onExclusiveOutputChange = {
+                                        exclusiveOutput = it
+                                        persistence.saveBoolean("exclusive_output", it)
+                                    },
                                     outputSummary = playbackEngine.outputSummary(),
                                     trayIconEnabled = trayIconEnabled,
                                     closeToTray = closeToTray,
@@ -5028,7 +5206,19 @@ fun LayaDesktopApp() {
                                                 (saved.kind == DesktopSourceKind.CUSTOM_MODULE &&
                                                     it.kind == DesktopSourceKind.CUSTOM_MODULE)
                                         }
-                                        persistence.saveSourceConfigs((without + saved).inSourceOrder())
+                                        // An edited source keeps its place in an order the listener arranged.
+                                        val updated = if (sourceConfigs.any { it.id == saved.id }) {
+                                            sourceConfigs.mapNotNull {
+                                                when {
+                                                    it.id == saved.id -> saved
+                                                    it in without -> it
+                                                    else -> null
+                                                }
+                                            }
+                                        } else {
+                                            without + saved
+                                        }
+                                        persistence.saveSourceConfigs(updated.inSourceOrder())
                                         sourceConfigs = persistence.sourceConfigs()
                                         // Whatever was held for this entry describes a server that may no
                                         // longer be the one selected.
@@ -5044,8 +5234,9 @@ fun LayaDesktopApp() {
                                         }
                                     },
                                     onMoveSource = { config, delta ->
-                                        val next = moveUserSource(sourceConfigs, config.id, delta)
+                                        val next = moveSource(sourceConfigs, config.id, delta)
                                         persistence.saveSourceConfigs(next)
+                                        DesktopSourceOrder.markCustom()
                                         sourceConfigs = persistence.sourceConfigs()
                                     },
                                     onTestSource = { candidate ->
@@ -5139,6 +5330,7 @@ fun LayaDesktopApp() {
                             onPlaySongs = { songs, index ->
                                 playSongs(songs, index, openedArtist?.let { artistSource(it) })
                             },
+                            onPlay = { songs -> playInOrder(songs, openedArtist?.let { artistSource(it) }) },
                             onShuffle = { songs ->
                                 playSongs(songs, 0, openedArtist?.let { artistSource(it) })
                             },
@@ -5164,9 +5356,12 @@ fun LayaDesktopApp() {
                             collection = openedCollection!!,
                             loadingMore = collectionLoadingMore,
                             onLoadMore = ::loadMoreCollectionSongs,
-                            onRename = { overlays.rename = true }.takeIf { openedCollection?.owned == true || ownsSpotifyPlaylist },
+                            onRename = { overlays.rename = true }.takeIf {
+                                openedCollection?.owned == true || ownsSpotifyPlaylist || openedCollection?.let(::isLocalPlaylist) == true
+                            },
                             onAddSongs = { addingSongs = true }.takeIf {
-                                openedCollection?.type == BrowseType.PLAYLIST && (openedCollection?.owned == true || ownsSpotifyPlaylist)
+                                openedCollection?.type == BrowseType.PLAYLIST &&
+                                    (openedCollection?.owned == true || ownsSpotifyPlaylist || openedCollection?.let(::isLocalPlaylist) == true)
                             },
                             onShare = openedCollection
                                 ?.takeIf { it.type == BrowseType.ALBUM || it.type == BrowseType.PLAYLIST }
@@ -5181,7 +5376,9 @@ fun LayaDesktopApp() {
                                         (libraryState as? UiState.Success)?.data?.shelves.orEmpty().any { shelf -> shelf.items.any { it.browseId == id } } ||
                                         spotifyPlaylists.any { "$SPOTIFY_PAGE_PREFIX${it.id}" == id }
                                 },
-                            onDelete = { overlays.delete = true }.takeIf { openedCollection?.owned == true || ownsSpotifyPlaylist },
+                            onDelete = { overlays.delete = true }.takeIf {
+                                openedCollection?.owned == true || ownsSpotifyPlaylist || openedCollection?.let(::isLocalPlaylist) == true
+                            },
                             onReorder = { overlays.reorder = true }.takeIf {
                                 openedCollection?.owned == true && openedCollection?.type == BrowseType.PLAYLIST
                             },
@@ -5191,6 +5388,7 @@ fun LayaDesktopApp() {
                             onPlaySongs = { songs, index ->
                                 playSongs(songs, index, openedCollection?.let { collectionSource(it) })
                             },
+                            onPlay = { songs -> playInOrder(songs, openedCollection?.let { collectionSource(it) }) },
                             onShuffle = { songs ->
                                 playSongs(songs.shuffled(), 0, openedCollection?.let { collectionSource(it) })
                             },
@@ -5535,6 +5733,7 @@ fun LayaDesktopApp() {
                             contentPadding = contentPadding,
                             menu = { song -> songMenu(song) },
                         )
+                    }
                     }
                 }
                 }
@@ -6591,6 +6790,8 @@ private fun DesktopArtistPage(
     fallbackName: String,
     onRetry: () -> Unit,
     onPlaySongs: (List<Song>, Int) -> Unit,
+    /** The Play button: the list in order, shuffle off. */
+    onPlay: (List<Song>) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     /** The ⋮ on a top song, or a right-click on it. */
     onOpenMenu: (Song) -> Unit,
@@ -6681,7 +6882,7 @@ private fun DesktopArtistPage(
                                 }
                                 DesktopPlayPill(
                                     label = DesktopStrings["play", "Play"],
-                                    onClick = { if (top.isNotEmpty()) onPlaySongs(top, 0) },
+                                    onClick = { if (top.isNotEmpty()) onPlay(top) },
                                 )
                                 DesktopCircleButton(LayaIcons.Shuffle, DesktopStrings["shuffle", "Shuffle"], onClick = { onShuffle(top) })
                             }
@@ -6962,6 +7163,9 @@ private data class DesktopNavEntry(
     /** What makes two entries the same place: an album that paged in more tracks has not moved. */
     val key: List<Any?>
         get() = listOf(destination, artist?.browseId, collection?.browseId, mood?.browseId, mood?.params, showAll?.title, replay, settings)
+
+    /** [key] as the name this place's saved page state is held under. */
+    val stateKey: String get() = key.joinToString("|")
 }
 
 /** Deep enough for any way back anyone takes; the oldest fall off. */
@@ -7405,6 +7609,8 @@ private fun DesktopSettingsScreen(
     onSkipSilenceChange: (Boolean) -> Unit,
     outputPrecision: String,
     onOutputPrecisionChange: (String) -> Unit,
+    exclusiveOutput: Boolean,
+    onExclusiveOutputChange: (Boolean) -> Unit,
     outputSummary: String,
     downloadQuality: String,
     onDownloadQualityChange: (String) -> Unit,
@@ -7645,6 +7851,14 @@ private fun DesktopSettingsScreen(
                             )
                         }
                     }
+                    DesktopModelRow(
+                        DesktopStrings["d_automix_model", "Automix model"],
+                        com.music.laya.playback.ModelDownloads.automix,
+                    ) { onAutomixChange(false) }
+                    DesktopModelRow(
+                        DesktopStrings["d_karaoke_model", "Karaoke model"],
+                        com.music.laya.playback.ModelDownloads.karaoke,
+                    ) {}
                     val eqOn by DesktopEqualizerSettings.enabled.collectAsState()
                     SettingsToggle(
                         DesktopStrings["skip_silence", "Skip silence"],
@@ -7667,6 +7881,13 @@ private fun DesktopSettingsScreen(
                         },
                         dolbyAtmos && DesktopCodecs.supportsDolbyAtmos,
                         { if (DesktopCodecs.supportsDolbyAtmos) onDolbyAtmosChange(it) },
+                    )
+                    val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["youtube_premium_audio", "YouTube Premium audio"],
+                        DesktopStrings["youtube_premium_audio_subtitle", "For YouTube Premium accounts: stream 256 kbps audio. Keep it off on a free account, or songs start slower."],
+                        youtubePremiumAudio,
+                        AppSettings::setYoutubePremiumAudio,
                     )
                     SettingsNavigationRow(
                         title = DesktopStrings["equalizer", "Equalizer"],
@@ -7897,6 +8118,17 @@ private fun DesktopSettingsScreen(
                         reduceDynamicBlur,
                         DesktopAppearanceSettings::setReduceDynamicBlur,
                     )
+                    val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["reduce_animation", "Reduce animation"],
+                        DesktopStrings[
+                            "d_reduce_animation_subtitle",
+                            "Fewer moving parts in the player: colours switch without fading and the " +
+                                "lyric under the title updates less often, which uses less CPU",
+                        ],
+                        reduceAnimation,
+                        DesktopAppearanceSettings::setReduceAnimation,
+                    )
                     // Window furniture belongs beside the visual settings it changes, rather than
                     // interrupting playback controls. These rows remain Windows-only.
                     if (DesktopPlatform.drawsOwnWindowFrame) {
@@ -8030,6 +8262,29 @@ private fun DesktopSettingsScreen(
                         systemFont,
                         DesktopAppearanceSettings::setSystemFont,
                     )
+                    val uiScaleTitle = DesktopStrings["d_ui_scale", "Interface size"]
+                    val uiScaleSubtitle = DesktopStrings[
+                        "d_ui_scale_subtitle",
+                        "Makes text, buttons and the whole layout larger or smaller",
+                    ]
+                    if (settingsRowVisible(uiScaleTitle, uiScaleSubtitle)) {
+                        val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            Text(uiScaleTitle, fontWeight = FontWeight.Medium)
+                            Text(uiScaleSubtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DesktopAppearanceSettings.UI_SCALES.forEach { percent ->
+                                    FilterChip(
+                                        colors = desktopChipColors(),
+                                        selected = uiScale == percent,
+                                        onClick = { DesktopAppearanceSettings.setUiScale(percent) },
+                                        label = { Text("$percent%") },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val colorBackground by AppSettings.colorBackground.collectAsState()
                     SettingsToggle(
                         DesktopStrings["color_background", "Colour background"],
@@ -8251,6 +8506,13 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["listen_together", "Listen together"],
                         DesktopStrings["listen_together_create_subtitle", "Start a party and share the code."],
                     ) { onOpenListenTogether() }
+                    val connectEnabled by DesktopConnect.enabled.collectAsState()
+                    SettingsToggle(
+                        DesktopStrings["d_connect", "Laya Connect"],
+                        DesktopConnect.settingSubtitle(),
+                        connectEnabled,
+                        DesktopConnect::setEnabled,
+                    )
                 }
             }
             if (section == DesktopSettingsSection.AUDIO_OUTPUT) item {
@@ -8285,6 +8547,31 @@ private fun DesktopSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    }
+                    if (DesktopPlatform.isWindows) {
+                        SettingsToggle(
+                            DesktopStrings["d_exclusive_output", "Exclusive mode (bit-perfect)"],
+                            DesktopStrings[
+                                "d_exclusive_output_subtitle",
+                                "Bypasses the Windows mixer so your DAC plays each track at its own sample rate. " +
+                                    "Other apps go silent while Laya holds the device, and the Windows volume " +
+                                    "slider has no effect.",
+                            ],
+                            exclusiveOutput,
+                            onExclusiveOutputChange,
+                        )
+                    } else if (DesktopPlatform.isMac) {
+                        SettingsToggle(
+                            DesktopStrings["d_match_sample_rate", "Match sample rate (bit-perfect)"],
+                            DesktopStrings[
+                                "d_match_sample_rate_subtitle",
+                                "Switches your output device to each track's own sample rate and sends 24-bit " +
+                                    "samples, so macOS does not resample. Other apps play at that rate too " +
+                                    "while it is set.",
+                            ],
+                            exclusiveOutput,
+                            onExclusiveOutputChange,
+                        )
                     }
                 }
             }
@@ -8329,8 +8616,9 @@ private fun DesktopSettingsScreen(
                 }
                 SettingsGroup(DesktopStrings["sources_order_header", "Sources · tried in this order"]) {
                     val sourcesHeading = DesktopStrings["sources_order_header", "Sources · tried in this order"]
-                    val userAddedIds = sourceConfigs.inSourceOrder()
-                        .filter(DesktopSourceConfig::isUserAdded)
+                    // Every source but YouTube Music moves, across kinds; YouTube stays last.
+                    val movableIds = sourceConfigs.inSourceOrder()
+                        .filter { it.kind != DesktopSourceKind.YOUTUBE }
                         .map(DesktopSourceConfig::id)
                     sourceConfigs.inSourceOrder().forEachIndexed { index, config ->
                         if (!settingsRowVisible(sourcesHeading, config.displayName)) return@forEachIndexed
@@ -8352,23 +8640,28 @@ private fun DesktopSettingsScreen(
                             },
                             skippedByQuality = config.enabled && !audioQuality.permits(config.kind),
                             onEdit = when {
-                                config.kind.needsServer -> ({ editingSource = config })
+                                config.kind.needsServer && config.id != NIGHTLY_SOURCE_ID -> ({ editingSource = config })
                                 else -> null
                             },
                             onToggle = if (config.kind == DesktopSourceKind.YOUTUBE) {
                                 null
                             } else {
-                                {
+                                toggle@{
+                                    // Nothing to turn on until there is a key to ask with.
+                                    if (it && config.isMuzo && !config.isComplete) {
+                                        editingSource = config
+                                        return@toggle
+                                    }
                                     onSourceEnabledChange(config, it)
                                     if (config.kind == DesktopSourceKind.TIDAL || config.kind == DesktopSourceKind.QOBUZ) {
                                         if (it) verifyLossless(config) else DesktopLossless.provider(config.kind).session.forget()
                                     }
                                 }
                             },
-                            onMoveUp = if (userAddedIds.indexOf(config.id) > 0) {
+                            onMoveUp = if (movableIds.indexOf(config.id) > 0) {
                                 { onMoveSource(config, -1) }
                             } else null,
-                            onMoveDown = if (userAddedIds.indexOf(config.id) in 0 until userAddedIds.lastIndex) {
+                            onMoveDown = if (movableIds.indexOf(config.id) in 0 until movableIds.lastIndex) {
                                 { onMoveSource(config, 1) }
                             } else null,
                         )
@@ -8455,7 +8748,7 @@ private fun DesktopSettingsScreen(
 /** The line at the foot of the settings sheet, as Android has it. */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("laya.version") ?: "1.9.8.1" }
+    val version = remember { System.getProperty("laya.version") ?: "1.10.1.1" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
@@ -8470,10 +8763,14 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
                 append("Developer")
             }
             append("  ")
+            withLink(LinkAnnotation.Url("https://www.reddit.com/r/LayaMusic", linkStyles)) {
+                append("Reddit")
+            }
+            append("  ")
             withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
                 append("Licenses")
             }
-            append("\n~YouTube Music Backend")
+            append("\n~YouTube Music, Spotify & Listen Together Backend")
         },
         style = MaterialTheme.typography.labelSmall,
         color = DesktopSecondary,
@@ -8644,6 +8941,11 @@ private fun DesktopSourceEditorDialog(
     val scope = rememberCoroutineScope()
     val candidate = config.copy(label = label.trim(), baseUrl = baseUrl.trim(), userAgent = userAgent.trim())
 
+    if (config.isMuzo) {
+        DesktopMuzoKeyDialog(config, onDismiss, onSave)
+        return
+    }
+
     /** Works out what is actually on the end of the URL before storing it. */
     fun identify(thenSave: Boolean) {
         if (candidate.baseUrl.isBlank() || checking) return
@@ -8783,6 +9085,84 @@ private fun DesktopSourceEditorDialog(
     )
 }
 
+/** Muzo has a fixed address; all it asks for is the listener's own key, checked before it is kept. */
+@Composable
+private fun DesktopMuzoKeyDialog(
+    config: DesktopSourceConfig,
+    onDismiss: () -> Unit,
+    onSave: (DesktopSourceConfig) -> Unit,
+) {
+    var key by remember(config.id) { mutableStateOf(config.apiKey) }
+    var checking by remember(config.id) { mutableStateOf(false) }
+    var message by remember(config.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun save() {
+        val candidate = config.copy(apiKey = key.trim(), baseUrl = MUZO_URL)
+        if (candidate.apiKey.isBlank()) {
+            // No key: kept, but off — there is nothing it could answer.
+            onSave(candidate.copy(enabled = false))
+            return
+        }
+        checking = true
+        message = null
+        scope.launch {
+            val outcome = DesktopAddonSource.health(candidate)
+            checking = false
+            outcome.fold(
+                onSuccess = { onSave(candidate.copy(enabled = true)) },
+                onFailure = {
+                    message = DesktopStrings["d_muzo_key_refused", "Muzo did not accept that key."] +
+                        (it.message?.let { reason -> " ($reason)" } ?: "")
+                },
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(config.displayName) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    DesktopStrings[
+                        "d_muzo_about",
+                        "Lossless FLAC looked up by the YouTube track itself, so there is no title matching. " +
+                            "It needs your own Muzo Data API key: a free key covers about 100 tracks a day.",
+                    ],
+                    color = DesktopSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = {
+                        key = it
+                        message = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(DesktopStrings["d_api_key", "API key"]) },
+                    placeholder = { Text("muzo_live_…") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+                TextButton(onClick = { DesktopExternalLinks.open(MUZO_KEY_PAGE) }) {
+                    Text(DesktopStrings["d_muzo_get_key", "Get a free key at data.kouzu.in"])
+                }
+                message?.let { Text(it, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        dismissButton = {
+            // Built in, like Qobuz and Tidal: switched off rather than removed.
+            TextButton(onClick = onDismiss) { Text(DesktopStrings["cancel", "Cancel"]) }
+        },
+        confirmButton = {
+            TextButton(onClick = ::save, enabled = !checking) {
+                Text(if (checking) DesktopStrings["d_checking", "Checking…"] else DesktopStrings["save", "Save"])
+            }
+        },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DesktopCollectionPage(
@@ -8803,6 +9183,8 @@ private fun DesktopCollectionPage(
     onRemoveFromPlaylist: ((Song) -> Unit)?,
     likedIds: Set<String>,
     onPlaySongs: (List<Song>, Int) -> Unit,
+    /** The Play button: the list in order, shuffle off. */
+    onPlay: (List<Song>) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     onDownloadAll: (List<Song>) -> Unit,
     animatedCanvas: Boolean,
@@ -8940,7 +9322,7 @@ private fun DesktopCollectionPage(
                             DesktopCircleButton(LayaIcons.Shuffle, DesktopStrings["shuffle", "Shuffle"], onClick = { onShuffle(songs) })
                             DesktopPlayPill(
                                 label = DesktopStrings["play", "Play"],
-                                onClick = { if (songs.isNotEmpty()) onPlaySongs(songs, 0) },
+                                onClick = { if (songs.isNotEmpty()) onPlay(songs) },
                                 iconOnly = true,
                             )
                             DesktopCircleButton(
@@ -9896,6 +10278,46 @@ internal fun DesktopBareSlider(
         },
         modifier = modifier,
     )
+}
+
+/**
+ * A downloadable model: what is on this computer and the one thing to do about it.
+ * Deleting turns its feature off ([onDeleted]), or switching it on would fetch it back.
+ */
+@Composable
+private fun DesktopModelRow(title: String, pack: com.music.laya.playback.ModelDownloads.Pack, onDeleted: () -> Unit) {
+    val state by pack.status.collectAsState()
+    val subtitle = when (val s = state) {
+        com.music.laya.playback.ModelDownloads.State.Missing ->
+            DesktopStrings.format("d_model_missing", pack.megabytes, fallback = "Not downloaded · %1\$d MB. Downloads when you turn it on.")
+        is com.music.laya.playback.ModelDownloads.State.Downloading ->
+            DesktopStrings.format("d_model_downloading", (s.fraction * 100).toInt(), fallback = "Downloading… %1\$d%%")
+        com.music.laya.playback.ModelDownloads.State.Ready ->
+            DesktopStrings.format("d_model_ready", pack.megabytes, fallback = "Downloaded · %1\$d MB on this device")
+        com.music.laya.playback.ModelDownloads.State.Failed ->
+            DesktopStrings["d_model_failed", "Download failed. Check your connection and try again."]
+    }
+    if (!settingsRowVisible(title, subtitle)) return
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+        }
+        val (label, action) = when (state) {
+            com.music.laya.playback.ModelDownloads.State.Ready ->
+                DesktopStrings["delete", "Delete"] to { onDeleted(); com.music.laya.playback.ModelDownloads.delete(pack) }
+            com.music.laya.playback.ModelDownloads.State.Failed ->
+                DesktopStrings["retry", "Retry"] to { com.music.laya.playback.ModelDownloads.download(pack) }
+            com.music.laya.playback.ModelDownloads.State.Missing ->
+                DesktopStrings["download", "Download"] to { com.music.laya.playback.ModelDownloads.download(pack) }
+            is com.music.laya.playback.ModelDownloads.State.Downloading -> return@Row
+        }
+        Spacer(Modifier.width(18.dp))
+        androidx.compose.material3.TextButton(onClick = action) { Text(label, color = DesktopAccent) }
+    }
 }
 
 @Composable

@@ -51,6 +51,21 @@ object SourceResolver {
     private const val TAG = "Laya"
 
     /**
+     * Sources whose stream the player took but could not play, per track, for this session. A lookup is
+     * deterministic, so without this every retry handed the player the same broken copy (an iPhone FLAC that
+     * AVFoundation refused, "Cannot Complete Action", substituted again on each retry). The next-ranked source plays
+     * instead, YouTube when none is left. ponytail: session-long, by title and artist; restart clears it.
+     */
+    private val unplayable = com.music.laya.platform.ConcurrentMap<String, Set<String>>()
+    private fun unplayableKey(t: TrackMatcher.Target) = "${t.title}|${t.artist}".lowercase()
+
+    fun notePlaybackFailed(target: TrackMatcher.Target, configId: String) {
+        val key = unplayableKey(target)
+        unplayable[key] = unplayable[key].orEmpty() + configId
+        TrackLog.d(TAG, "not asking ${SourceRegistry.config(configId)?.displayName ?: configId} again for '${target.title}': it failed to play")
+    }
+
+    /**
      * What to ask a source for, right now.
      *
      * The lossless switch is a preference, not an override — it loses to the
@@ -152,9 +167,11 @@ object SourceResolver {
         // Resolve the pin only from the enabled list so Off means off for both
         // newly matched tracks and source-backed rows queued earlier.
         // Not the pinned source when it failed this very track in the player lately (PlaybackFailures): the same
-        // file that would not download would be handed over again. The fallback below finds it elsewhere instead.
+        // file that would not download would be handed over again. Nor one whose stream already failed to play here.
+        // The fallback below finds it elsewhere instead.
         val skipped = PlaybackFailures.ruledOut(target)
         val pinned = active.firstOrNull { it.configId == configId && it.configId !in skipped }
+            ?.takeUnless { configId in unplayable[unplayableKey(target)].orEmpty() }
 
         // The upgrade path: with lossless asked for and the pinned source
         // unable to serve it, anything ranked above it that can is worth
@@ -1025,7 +1042,9 @@ object SourceResolver {
         // Otherwise the caller's own dispatcher, as before.
         val context = currentCoroutineContext().minusKey(Job) + searches
         val scope = CoroutineScope(if (late != null) context + ioDispatcher else context)
+        val failed = unplayable[unplayableKey(target)].orEmpty()
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
+            .filterNot { it.configId in failed }
             .map { source ->
                 scope.async {
                     source to matchAndStream(
@@ -1075,7 +1094,7 @@ object SourceResolver {
                 late.invokeOnCompletion { searches.cancel() }
                 // runCatching: [late] must complete whatever happens, or a caller
                 // awaiting it would wait forever.
-                scope.launch { late.complete(runCatching { firstLossless(running, accept) }.getOrNull()) }
+                scope.launch { late.complete(runCatching { firstLossless(running, accept)?.second }.getOrNull()) }
             }
         } finally {
             if (!handedOff) {
@@ -1094,15 +1113,15 @@ object SourceResolver {
     private suspend fun firstLossless(
         running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>>,
         accept: suspend (MusicSource, SourceStream) -> Boolean,
-    ): SourceStream? {
+    ): Pair<MusicSource, SourceStream>? {
         while (running.isNotEmpty()) {
             val done = select { running.forEach { candidate -> candidate.onAwait { candidate } } }
             running -= done
             val (source, stream) = done.await()
             if (stream == null || !accept(source, stream)) continue
             if (stream.format.isLossless == true || stream.format.isDolbyAtmos) {
-                TrackLog.d(TAG, "late lossless: ${source.displayName} at ${stream.format.summary}")
-                return stream
+                TrackLog.d(TAG, "lossless: ${source.displayName} at ${stream.format.summary}")
+                return source to stream
             }
         }
         return null
@@ -1137,6 +1156,21 @@ object SourceResolver {
         strictLength: Boolean = false,
         requireSharedArtist: Boolean = false,
     ): SourceStream? {
+        // An ID-keyed addon (HiRes-Nightly) has no search: it serves the very
+        // YouTube upload by its video id, so there is nothing to match.
+        if (source is AddonSource && source.keyedByVideoId) {
+            val id = target.videoId ?: return null
+            val stream = attempt(source) { source.stream(id, request) } ?: return null
+            // The id names an upload, not a cut: refuse a copy whose length says it is another one.
+            val wanted = target.durationSec
+            val got = stream.durationSec
+            if (wanted != null && got != null && kotlin.math.abs(got - wanted) > KEYED_DRIFT_SEC) {
+                TrackLog.d(TAG, "${source.displayName}'s copy of '${target.title}' is ${got}s against ${wanted}s; a different cut")
+                com.music.laya.data.NerdStats.noteDurationMiss(target.videoId, source.displayName, got, wanted)
+                return null
+            }
+            return stream.copy(sourceConfigId = source.configId)
+        }
         // Covers can share both title and runtime. A lossless catalogue has to
         // corroborate a known credit before its audio can replace the selected song.
         val needsArtistMatch = requireSharedArtist ||
@@ -1188,7 +1222,13 @@ object SourceResolver {
             // nothing else is worth cutting a listener's audio for — or filing
             // on their device under the name of the track they asked for.
             if (strictLength) {
+                val found = matches.firstOrNull()
                 matches = matches.filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) }
+                val copySec = found?.let { TrackMatcher.secondsOf(it.durationText) }
+                val wanted = target.durationSec
+                if (matches.isEmpty() && copySec != null && wanted != null) {
+                    com.music.laya.data.NerdStats.noteDurationMiss(target.videoId, source.displayName, copySec, wanted)
+                }
             }
             if (matches.isEmpty()) continue
             return streamBest(source, matches, target, request)
@@ -1436,6 +1476,9 @@ object SourceResolver {
      * rounding a runtime differently and nothing else.
      */
     private const val UPGRADE_DRIFT_SEC = 2
+
+    /** A keyed addon's copy of a video may run this far from it and still be the same cut. */
+    private const val KEYED_DRIFT_SEC = 5
 
     /** How long a direct lookup waits on higher-ranked sources; inside the phone's 15s wait. */
     private const val DIRECT_BUDGET_MS = 12_000L

@@ -183,7 +183,7 @@ internal fun rememberBrowseActions(
     fun act(action: (List<Song>) -> Unit): () -> Unit = { onDismiss(); withSongs(page, action) }
     return buildList {
         if (fromCard) {
-            add(IosBrowseAction(Icons.Rounded.PlayArrow, stringResource(Res.string.play), onClick = act { player.play(it, 0) }))
+            add(IosBrowseAction(Icons.Rounded.PlayArrow, stringResource(Res.string.play), onClick = act { AppSettings.setShuffleEnabled(false); player.play(it, 0) }))
             add(IosBrowseAction(LayaIcons.Shuffle, stringResource(Res.string.shuffle), onClick = act {
                 AppSettings.setShuffleEnabled(true)
                 player.play(it, it.indices.random())
@@ -301,7 +301,8 @@ internal fun IosBrowseMenu(
 
 /** Liked Music is the account's, but an auto playlist: YouTube won't rename or delete it. Spotify's Liked Songs neither. */
 internal fun DetailPage.editable(signedIn: Boolean) =
-    if (browseId.startsWith(com.music.laya.data.spotify.SPOTIFY_PAGE_PREFIX)) {
+    if (browseId.startsWith(LOCAL_PLAYLIST_PREFIX)) true
+    else if (browseId.startsWith(com.music.laya.data.spotify.SPOTIFY_PAGE_PREFIX)) {
         com.music.laya.data.spotify.SpotifyAccount.ownsPage(browseId) &&
             browseId != com.music.laya.data.spotify.SPOTIFY_PAGE_PREFIX + com.music.laya.data.spotify.SpotifyLibrary.LIKED_ID
     } else signedIn && owned == true && browseId != YtMusicRepository.LIKED_MUSIC

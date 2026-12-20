@@ -102,9 +102,9 @@ object AiSongs {
     private val fs get() = FileSystem.SYSTEM
     private val directory: Path? get() = LyricsTranslation.cacheDir?.let { it / DIRECTORY }
 
-    /** Lowercased handles, without the `@`. */
+    /** The handles AiSList names. */
     @kotlin.concurrent.Volatile
-    private var blocklist: Set<String> = emptySet()
+    private var blocklist = HandleSet.EMPTY
 
     /** Video id → its uploader's lowercased handle, or "" when the uploader has none. */
     private val uploaders = com.music.laya.platform.ConcurrentMap<String, String>()
@@ -140,10 +140,7 @@ object AiSongs {
                 }
             }
         }
-        if (text != null && text !== blocklistSource) {
-            blocklist = parseBlocklist(text)
-            blocklistSource = text
-        }
+        if (text != null) blocklist = parseBlocklist(text)
         loadedAt = now
         refreshFlagged()
     }
@@ -166,10 +163,6 @@ object AiSongs {
     }.onFailure { TrackLog.w(TAG, "AiSList check failed: ${it.message}") }.getOrNull()
 
     private val NOT_MODIFIED = "" to null
-
-    /** The text [blocklist] was parsed from, so an unchanged list is not parsed again. */
-    @kotlin.concurrent.Volatile
-    private var blocklistSource: String? = null
 
     /** Writes [text] to [file] whole, through a temporary file, so a crash never leaves half a list. */
     private fun write(file: Path, text: String) {
@@ -235,12 +228,55 @@ object AiSongs {
         authorUrl?.substringAfter("/@", "")?.substringBefore('/')?.let(::percentDecode)?.lowercase().orEmpty()
 
     /** AiSList's text: one `@handle` (or channel id) per line, `!` starting a comment. */
-    internal fun parseBlocklist(text: String): Set<String> =
+    internal fun parseBlocklist(text: String): HandleSet = HandleSet.of(
         text.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith("@") }
-            .map { it.removePrefix("@").lowercase() }
-            .toHashSet()
+            .map { it.removePrefix("@").lowercase() },
+    )
+
+    /**
+     * Lowercased handles, without the `@`, kept as sorted 64-bit hashes: the list names some 90,000
+     * channels, which as strings in a set held about 10 MB for as long as the app ran, and as
+     * hashes hold 0.7 MB. Two handles sharing a hash is a one-in-a-hundred-trillion chance.
+     */
+    internal class HandleSet private constructor(private val hashes: LongArray) {
+        fun isEmpty(): Boolean = hashes.isEmpty()
+
+        operator fun contains(handle: String): Boolean {
+            val wanted = hash(handle)
+            var low = 0
+            var high = hashes.size - 1
+            while (low <= high) {
+                val middle = (low + high) ushr 1
+                val at = hashes[middle]
+                if (at == wanted) return true
+                if (at < wanted) low = middle + 1 else high = middle - 1
+            }
+            return false
+        }
+
+        companion object {
+            val EMPTY = HandleSet(LongArray(0))
+
+            fun of(handles: Sequence<String>): HandleSet {
+                var hashes = LongArray(1024)
+                var count = 0
+                for (handle in handles) {
+                    if (count == hashes.size) hashes = hashes.copyOf(count * 2)
+                    hashes[count++] = hash(handle)
+                }
+                return HandleSet(hashes.copyOf(count).also { it.sort() })
+            }
+
+            /** FNV-1a over the UTF-16 units. */
+            private fun hash(text: String): Long {
+                var hash = -0x340d631b7bdddcdbL
+                for (c in text) hash = (hash xor c.code.toLong()) * 0x100000001b3L
+                return hash
+            }
+        }
+    }
 
     private fun percentDecode(text: String): String {
         if ('%' !in text) return text

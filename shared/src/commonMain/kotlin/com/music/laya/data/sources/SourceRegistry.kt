@@ -45,7 +45,12 @@ data class SourceConfig(
      */
     val checkValidLossless: Boolean = false,
     val userAgent: String = "",
+    val apiKey: String = "",
 ) {
+    /** A user-added source the user may reorder; the build-seeded Nightly addon has a fixed place. */
+    val isReorderable: Boolean
+        get() = kind.isUserAdded && id != SourceRegistry.NIGHTLY_ID
+
     /** Whether this source is shut out right now because it needs an output that isn't connected. */
     val awaitsLosslessOutput: Boolean
         // get() = checkValidLossless && !LosslessOutput.capable
@@ -113,9 +118,10 @@ object SourceRegistry {
         val stored = host.storedSources?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = host.jioSaavnOptInDone
         val orderUnified = host.sourceOrderUnified
-        val after = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
+        val seeded = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
             .filter { host.supports(it.kind) }
             .let { if (orderUnified) it else unifiedOrder(it) }
+        val after = seedNightly(seeded, host.nightlyUrl, host.nightlyToken, host.nightlyUserAgent)
 
         // Publish state and the migration marker in one preferences edit. If a
         // process dies after recording the marker but before recording the
@@ -157,7 +163,7 @@ object SourceRegistry {
 
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
-        return seeded
+        val mapped = seeded
             .filterNot { it.kind == SourceKind.MODULE }
             .map { config ->
                 when {
@@ -166,6 +172,17 @@ object SourceRegistry {
                     else -> config
                 }
             }
+
+        // Migration: ensure Qobuz is stored before Tidal so playback tries it first.
+        val tidalIdx = mapped.indexOfFirst { it.kind == SourceKind.TIDAL }
+        val qobuzIdx = mapped.indexOfFirst { it.kind == SourceKind.QOBUZ }
+        return if (tidalIdx >= 0 && qobuzIdx > tidalIdx) {
+            mapped.toMutableList().also {
+                it.add(tidalIdx, it.removeAt(qobuzIdx))
+            }
+        } else {
+            mapped
+        }
     }
 
     /**
@@ -352,9 +369,14 @@ object SourceRegistry {
     fun reorderAddons(orderedIds: List<String>) {
         val current = configs.value
         // A list naming a built-in lossless source reorders everything orderable (the shared Sources page); one naming
-        // addons only reorders the addons among their own places (Android's addon drag), as it always did.
+        // addons only reorders the addons among their own places (Android's addon drag), as it always did. The
+        // build-seeded Nightly addon keeps its place either way.
         val all = current.any { it.kind.isLossless && it.id in orderedIds }
-        val inScope: (SourceConfig) -> Boolean = if (all) { c -> c.kind.isOrderable } else { c -> c.kind.isUserAdded }
+        val inScope: (SourceConfig) -> Boolean = if (all) {
+            { c -> c.kind.isOrderable && c.id != NIGHTLY_ID }
+        } else {
+            { c -> c.isReorderable }
+        }
         val members = current.filter(inScope)
         if (members.size < 2) return
         val byId = members.associateBy { it.id }
@@ -529,7 +551,39 @@ object SourceRegistry {
     /** The `(configId, trackId)` inside a [trackKey], or null if this is an ordinary YouTube id. */
     fun parseTrackKey(key: String): Pair<String, String>? = SourceTrackKeys.parse(key)
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.TIDAL, SourceKind.QOBUZ, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+
+    /**
+     * Stable id for the build-time custom stream addon so it is upserted rather
+     * than re-added on every launch.
+     */
+    const val NIGHTLY_ID = "__build_nightly__"
+    private const val NIGHTLY_LABEL = "HiRes-Nightly"
+
+    /**
+     * Inserts or updates the build-time stream addon in [configs].
+     *
+     * When [url] is blank, [configs] is returned unchanged — the addon is not
+     * seeded and any existing entry with [CUSTOM_STREAM_ID] is left as-is so a
+     * user who explicitly kept it enabled can still use it. When [url] is set
+     * and no matching entry exists, one is prepended so it is asked before any
+     * user-added addon. When one already exists, only its [SourceConfig.baseUrl]
+     * is updated, leaving the user's enabled/label changes intact.
+     */
+    private fun seedNightly(configs: List<SourceConfig>, url: String, token: String = "", userAgent: String = ""): List<SourceConfig> {
+        if (url.isBlank()) return configs
+        val normalizedUrl = AddonClient.normalizeBase(url)
+        val existing = configs.indexOfFirst { it.id == NIGHTLY_ID }
+        return if (existing < 0) {
+            configs + SourceConfig(id = NIGHTLY_ID, kind = SourceKind.ADDON, label = NIGHTLY_LABEL, enabled = false, baseUrl = normalizedUrl, apiKey = token, userAgent = userAgent)
+        } else {
+            configs.toMutableList().also {
+                val updated = it[existing].copy(label = it[existing].label.ifBlank { NIGHTLY_LABEL }, baseUrl = normalizedUrl, apiKey = token, userAgent = userAgent)
+                it.removeAt(existing)
+                it.add(updated)
+            }
+        }
+    }
 
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"

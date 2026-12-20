@@ -1189,6 +1189,8 @@
     <string name="pipeline_output_device">Ausgabegerät</string>
 
     <string name="pipeline_source">Quelle</string>
+    <string name="pipeline_upgrade">Upgrade</string>
+    <string name="pipeline_upgrade_not_used">Nicht verwendet: %1$s</string>
 
     <string name="pipeline_format">Format</string>
 
@@ -1380,6 +1382,8 @@
     <string name="song_info_views">Wiedergaben / Aufrufe</string>
     <string name="song_info_likes">Gefällt mir</string>
     <string name="song_info_comments">Kommentare</string>
+    <string name="song_info_genre">Genre</string>
+    <string name="song_info_file">Datei</string>
     <string name="song_info_unavailable">Nicht verfügbar</string>
     <string name="song_info_error">Einige Informationen konnten nicht geladen werden.</string>
     <string name="song_info_retry">Erneut versuchen</string>
@@ -1410,7 +1414,7 @@
     <string name="lossless_verified_toast">%1$s verifiziert</string>
     <string name="lossless_verify_failed">Verifizierung fehlgeschlagen</string>
     <string name="lossless_verify_unreachable">Verifizierungsdienst nicht erreichbar</string>
-    <string name="lossless_verify_expired_notice">%1$s-Verifizierung abgelaufen. Schalte es unter Quellen wieder ein, um verlustfrei zu hören.</string>
+    <string name="lossless_verify_expired_notice">%1$s muss erneut verifiziert werden. Schalte es unter Quellen wieder ein, um verlustfrei zu hören.</string>
     <string name="lossless_verify_expired">Verifizierung abgelaufen · wieder einschalten</string>
     <string name="lossless_verified_until">Verifiziert · bis %1$s</string>
     <string name="best_part_description">Zur besten Stelle springen</string>
@@ -1480,4 +1484,37 @@
     <string name="crop_photo">Foto zuschneiden</string>
     <string name="add_songs">Songs hinzufügen</string>
     <string name="search_for_songs">Nach Songs suchen</string>
+    <string name="tile_playback">Abspielen oder Pausieren</string>
+    <string name="tile_playing">Spielt</string>
+    <string name="tile_paused">Pausiert</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">Übergib die Wiedergabe zwischen diesem Telefon und Laya auf deinem Computer. Geräte im selben WLAN können dieses Telefon finden; das Koppeln musst du hier bestätigen.</string>
+    <string name="connect_turn_on">Laya Connect einschalten</string>
+    <string name="connect_choose_device">Auf anderem Gerät abspielen</string>
+    <string name="connect_this_device">Dieses Telefon</string>
+    <string name="connect_playing_here">Wird hier abgespielt</string>
+    <string name="connect_bring_here">Tippen, um die Wiedergabe von %1$s hierher zu holen</string>
+    <string name="connect_start_failed">Laya Connect konnte in diesem Netzwerk nicht starten.</string>
+    <string name="connect_searching">Suche nach Laya in diesem Netzwerk…</string>
+    <string name="connect_offline">Nicht in diesem Netzwerk</string>
+    <string name="connect_paused">Pausiert · %1$s</string>
+    <string name="connect_tap_to_play">Tippen, um dort abzuspielen</string>
+    <string name="connect_tap_to_pair">Tippen zum Koppeln</string>
+    <string name="connect_forget">Entfernen</string>
+    <string name="connect_pair_incoming">%1$s möchte sich verbinden</string>
+    <string name="connect_pair_outgoing">Kopplung mit %1$s</string>
+    <string name="connect_pair_incoming_hint">Prüfe, ob das andere Gerät denselben Code zeigt, und bestätige dann.</string>
+    <string name="connect_pair_outgoing_hint">Prüfe, ob %1$s denselben Code zeigt, und bestätige dort.</string>
+    <string name="connect_accept">Annehmen</string>
+    <string name="connect_decline">Ablehnen</string>
+    <string name="connect_moved_to">Wird auf %1$s abgespielt</string>
+    <string name="connect_moved_here">Von %1$s übernommen</string>
+    <string name="connect_reason_busy">Das andere Gerät ist mit einer anderen Übergabe beschäftigt.</string>
+    <string name="connect_reason_declined">Die Kopplung wurde abgelehnt.</string>
+    <string name="connect_reason_timeout">Das andere Gerät hat nicht rechtzeitig geantwortet.</string>
+    <string name="connect_reason_nothing">Es wird nichts abgespielt.</string>
+    <string name="connect_reason_local">Dateien auf diesem Gerät können anderswo nicht abgespielt werden.</string>
+    <string name="connect_reason_party">Während „Gemeinsam hören“ nicht verfügbar.</string>
+    <string name="connect_reason_version">Aktualisiere Laya auf beiden Geräten.</string>
+    <string name="connect_reason_unavailable">Das andere Gerät ist nicht erreichbar.</string>
 </resources>

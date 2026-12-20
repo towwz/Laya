@@ -54,6 +54,9 @@ private fun localProperty(name: String): String = rootProject.file("local.proper
     ?: System.getenv(name).orEmpty().trim()
 
 val desktopModuleIndexUrl = localProperty("MODULE_INDEX_URL")
+val nightlyUrl = localProperty("NIGHTLY_URL").trimEnd('/')
+val nightlyToken = localProperty("NIGHTLY_TOKEN")
+val nightlyUa = localProperty("NIGHTLY_UA")
 
 // Last.fm signs every request with these, so signing in from inside the app
 // needs them at hand. Supplied locally and never committed, as on Android.
@@ -141,6 +144,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("org.slf4j:slf4j-nop:2.0.16")
+    // Laya Connect finds the phone over mDNS/DNS-SD. Apache-2.0, which GPL-3.0 can include.
+    implementation("org.jmdns:jmdns:3.6.5")
 
     // Browsers keep their cookies in SQLite, and importing a session from one is how this app signs
     // in — see DesktopBrowserCookies.
@@ -354,6 +359,8 @@ val buildWindowNative by tasks.registering {
     inputs.dir(cmakeSource)
     // Music recognition's notification (laya_notify.dll) builds in the same CMake project.
     inputs.dir(project.file("native/notify"))
+    // So are the taskbar thumbnail buttons (laya_taskbar.dll).
+    inputs.dir(project.file("native/taskbar"))
     inputs.property("target", targetOs)
     outputs.dir(outputDir)
     onlyIf {
@@ -679,11 +686,6 @@ tasks.named<ProcessResources>("processResources") {
         include("*.dll")
         into("native")
     }
-    // The Automix models, taken from the Android module rather than copied into this one.
-    from(rootProject.file("app/src/main/assets")) {
-        include("*.onnx")
-        into("models")
-    }
 }
 
 // Kotlin 2.4 no longer contributes this JVM target's compiler output to Gradle's plain `jar`
@@ -823,6 +825,9 @@ compose.desktop {
         // G1 keeps up to 70% of the heap free by default, so a session using ~90 MB held ~300 MB committed.
         // 30% lets the periodic GC above hand the rest back to Windows (measured: 137 -> 105 MB right after start).
         jvmArgs("-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30")
+        // The window put away calls System.gc() to hand memory back (DesktopBackgroundMemory). Concurrent, it
+        // never stops the threads that decode and write audio for a full collection.
+        jvmArgs("-XX:+ExplicitGCInvokesConcurrent")
         jvmArgs("-Dlaya.version=$appVersion")
         // Where this build looks for its updates: the port's own releases (DesktopUpdateChecker).
         (providers.gradleProperty("laya.releases").orNull ?: System.getenv("GITHUB_REPOSITORY"))
@@ -840,6 +845,15 @@ compose.desktop {
         }
         if (signatureApiUrl.isNotBlank()) {
             jvmArgs("-Dlaya.signature.url=$signatureApiUrl")
+        }
+        if (nightlyUrl.isNotBlank()) {
+            jvmArgs("-Dlaya.nightly.url=$nightlyUrl")
+        }
+        if (nightlyToken.isNotBlank()) {
+            jvmArgs("-Dlaya.nightly.token=$nightlyToken")
+        }
+        if (nightlyUa.isNotBlank()) {
+            jvmArgs("-Dlaya.nightly.ua=$nightlyUa")
         }
 
         buildTypes.release.proguard {

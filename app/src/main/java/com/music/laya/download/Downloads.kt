@@ -643,6 +643,21 @@ object Downloads {
 
     private val recordLock = Any()
 
+    /**
+     * Writes [lines] into [videoId]'s downloaded file in place of the lyrics it was saved with: a provider picked
+     * in the player for it. Only this app's own downloads — a Local Music file's tags are the user's, not ours to
+     * rewrite. Called through [com.music.laya.data.lyrics.SavedLyrics.flush], never for the playing song.
+     */
+    internal suspend fun rewriteLyrics(context: Context, videoId: String, lines: List<com.music.laya.data.lyrics.LyricLine>) {
+        val meta = _savedMetadata.value[videoId] ?: return
+        val text = com.music.laya.data.lyrics.SavedLyrics.tagText(lines) ?: return
+        val track = Song(videoId = meta.videoId, title = meta.title, artist = meta.artist, thumbnailUrl = null, albumName = meta.albumName)
+        withContext(Dispatchers.IO) {
+            MediaTagger.rewriteLyrics(context, meta.uri.toUri(), track, LyricsTag.Embeddable(text.first, text.second))
+        }
+        Log.d(TAG, "rewrote lyrics in the download of $videoId")
+    }
+
     /** Returns all downloaded songs whose files still exist on disk. */
     suspend fun getDownloadedSongs(context: Context): List<Song> = withContext(Dispatchers.IO) {
         val metaMap = _savedMetadata.value
@@ -857,7 +872,19 @@ object Downloads {
             // being written. Corrected here rather than left to disagree with
             // the notification and with the Downloads page afterwards.
             DownloadSession.retitle(id, plan.track)
-            transfer(context, song, plan)
+            try {
+                transfer(context, song, plan)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A source that found the track and then refused the bytes
+                // (a 503 from an overloaded backend) is not the track being
+                // gone: YouTube still has it. Saved lossy beats not saved (#100).
+                if (plan.route?.fromSource != true) throw e
+                Log.w(TAG, "source download failed for $id (${e.message}); falling back to YouTube")
+                val youtube = youtubeRoute(plan.track, AppSettings.downloadQuality.value)
+                transfer(context, song, Prepared(plan.videoId, plan.track, youtube, alreadyAt = null))
+            }
         } catch (e: CancellationException) {
             clear(id)
             throw e
@@ -1008,7 +1035,7 @@ object Downloads {
                 // HLS has no tag container, but its private offline package has
                 // sidecars for exactly the same lyrics and full-resolution cover.
                 if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
-                    lyrics = async { LyricsTag.forTrack(track) }
+                    lyrics = async { LyricsTag.forTrack(track, askedAs = song.videoId) }
                     artwork = async { MediaTagger.artworkFor(context, track) }
                 }
 
@@ -1112,6 +1139,8 @@ object Downloads {
         val downloadFormat: String? = null,
         val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
+        /** Served by a configured source, so YouTube is still there to fall back to. */
+        val fromSource: Boolean = false,
         val write: suspend (OutputStream, (written: Long, total: Long) -> Unit) -> Unit,
     )
 
@@ -1162,6 +1191,7 @@ object Downloads {
                     mimeType = storable.mimeType,
                     describe = "${stream.format.summary} (assembled from ${if (dash) "DASH" else "HLS"})",
                     downloadFormat = stream.format.downloadBadge(),
+                    fromSource = true,
                     write = { sink, onProgress ->
                         ManifestFile.write(
                             context.cacheDir, stream.url, stream.headers, dash,
@@ -1184,11 +1214,17 @@ object Downloads {
                 downloadFormat = stream.format.downloadBadge(),
                 taggable = true,
                 offlineHls = Manifest(stream.url, stream.headers, dash = dash).takeIf { packaged },
+                fromSource = true,
                 write = { sink, onProgress ->
                     Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                 },
             )
         }
+        return youtubeRoute(track, quality)
+    }
+
+    /** YouTube's own copy of [track] — the route when no source serves it. */
+    private suspend fun youtubeRoute(track: Song, quality: DownloadQuality): Route {
         // MediaStore.Audio refuses audio/webm on affected Android versions.
         // Keep Opus for app-private downloads, but pin exported downloads to
         // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.

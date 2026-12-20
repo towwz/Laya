@@ -741,6 +741,8 @@
     <string name="hi_res_lossless">Hi-Res 무손실</string>
     <string name="data_saver">데이터 절약</string>
     <string name="medium_quality">보통 음질</string>
+    <string name="pipeline_upgrade">업그레이드</string>
+    <string name="pipeline_upgrade_not_used">사용 안 함: %1$s</string>
     <string name="bit_depth">%1$d비트</string>
     <string name="channel_count">%1$d채널</string>
     <string name="downgraded_from">↓ %1$s에서 낮춤</string>

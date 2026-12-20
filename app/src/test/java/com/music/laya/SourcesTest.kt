@@ -671,6 +671,15 @@ class SourcesTest {
         assertNull(selected.kbps)
     }
 
+    /** #100: an accent one catalogue drops must not split one title or artist into two. */
+    @Test
+    fun `accents do not keep a catalogue copy from matching`() {
+        assertTrue(matches(song("Sabor a Mi", "Luis Miguel", "2:52"), "Sabor a Mí", "Luis Miguel", 172))
+        assertTrue(matches(song("Halo", "Beyonce", "4:21"), "Halo", "Beyoncé", 261))
+        // Kana keeps its dakuten: が is not か.
+        assertFalse(matches(song("かき", "x"), "がき", "x"))
+    }
+
     @Test
     fun `explicit YouTube track cannot match the censored JioSaavn edition`() {
         val target = TrackMatcher.Target(
@@ -1263,6 +1272,23 @@ class SourcesTest {
         assertTrue("took ${elapsed}ms, so it waited for the slow source", elapsed < 250)
         assertEquals(true, late.await()?.format?.isLossless)
         assertFalse(slow.cancelled)
+    }
+
+    /**
+     * No head start: JioSaavn's quicker 320 starts the track at once, and the
+     * lossless addon still searching hands its FLAC over through [late] to
+     * swap in.
+     */
+    @Test
+    fun `starts on the quick lossy answer and hands the lossless one over late`() = runBlocking {
+        val addon = FakeSource("HiRes", answerAfterMs = 300, format = StreamFormat("flac"), kind = SourceKind.ADDON)
+        val quick = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
+        val late = kotlinx.coroutines.CompletableDeferred<SourceStream?>()
+        val (source, _) = SourceResolver.bestAcross(
+            listOf(addon, quick), raceTarget(), StreamRequest.Lossless, late = late,
+        )!!
+        assertEquals("JioSaavn", source.displayName)
+        assertEquals(true, late.await()?.format?.isLossless)
     }
 
     /**

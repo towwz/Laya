@@ -72,3 +72,5 @@ graphify-out/
 *.key
 *privatekey*
 WireGuard/build/
+# Model files are downloaded (ModelDownloads), not committed; drop them here to run the model tests.
+/models/

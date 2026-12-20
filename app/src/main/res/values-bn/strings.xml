@@ -254,8 +254,8 @@
     <string name="blocking">ব্লক করছে</string>
     <string name="crossfade">ক্রসফেড</string>
     <string name="crossfade_subtitle">একটা গান থেকে পরের গানে মিশে যায়</string>
-    <string name="automix">Automix [BETA]</string>
-    <string name="automix_performance">Automix পারফরম্যান্স</string>
+    <string name="automix">অটোমিক্স [BETA]</string>
+    <string name="automix_performance">অটোমিক্স পারফরম্যান্স</string>
     <string name="automix_performance_subtitle">ব্যাকগ্রাউন্ড অ্যানালিসিস কতটা CPU নেবে, ঠিক করুন</string>
     <string name="automix_performance_warning">বেশি পারফরম্যান্সে গান তাড়াতাড়ি অ্যানালাইজ হয়, তবে ব্যাটারি বেশি খরচ হতে পারে আর ফোন গরম হতে পারে।</string>
     <string name="automix_mode_efficient">সাশ্রয়ী</string>
@@ -466,6 +466,8 @@
     <string name="pipeline_dsp">DSP</string>
     <string name="pipeline_output_device">আউটপুট ডিভাইস</string>
     <string name="pipeline_source">সোর্স</string>
+    <string name="pipeline_upgrade">আপগ্রেড</string>
+    <string name="pipeline_upgrade_not_used">ব্যবহৃত হয়নি: %1$s</string>
     <string name="pipeline_format">ফরম্যাট</string>
     <string name="pipeline_bit_depth">বিট ডেপথ</string>
     <string name="pipeline_sample_rate">স্যাম্পল রেট</string>
@@ -845,7 +847,7 @@
     <string name="version_cut_aligned">মিলিয়ে নেওয়া হয়েছে</string>
     <string name="automix_enabled_subtitle">গানগুলো থেকেই প্রতিটি ট্রানজিশনের সময় ঠিক করে মিশিয়ে দেয়। ফোন গরম হলে বা প্লেব্যাক আটকে গেলে এটা বন্ধ করুন।</string>
     <string name="automix_disabled_subtitle">স্লাইডার ছাড়াই নিজে থেকে ট্রানজিশনের সময় ঠিক করে মিশিয়ে দেয়। ধীর ডিভাইসে পারফরম্যান্স আলাদা হতে পারে।</string>
-    <string name="advanced_automix">অ্যাডভান্সড Automix</string>
+    <string name="advanced_automix">অ্যাডভান্সড অটোমিক্স</string>
     <string name="advanced_automix_subtitle">DJ-এর মতো মেশায়: বিট মিলিয়ে রাখে, প্রতিটি বদল বিটের তালে করে, আর যে গান মেশে না সেখানে সরাসরি কাট করে। বাড়তি প্রসেসিং লাগে না।</string>
     <string name="no_lyrics_sources_enabled">কোনোটাই নয়। লিরিক্স আনা হবে না।</string>
     <string name="song_cache_large_subtitle">ডাউনলোড করা অডিওর সর্বোচ্চ %1$s ডিস্কে রাখে। এতে আপনার খালি জায়গার বেশ খানিকটা লাগতে পারে।</string>
@@ -1148,6 +1150,8 @@
     <string name="song_info_views">প্লে / ভিউ</string>
     <string name="song_info_likes">পছন্দ</string>
     <string name="song_info_comments">মন্তব্য</string>
+    <string name="song_info_genre">শৈলী</string>
+    <string name="song_info_file">ফাইল</string>
     <string name="song_info_unavailable">পাওয়া যাচ্ছে না</string>
     <string name="song_info_error">কিছু তথ্য লোড করা যায়নি।</string>
     <string name="song_info_retry">আবার চেষ্টা করুন</string>
@@ -1178,7 +1182,7 @@
     <string name="lossless_verified_toast">%1$s যাচাই হয়েছে</string>
     <string name="lossless_verify_failed">যাচাই ব্যর্থ হয়েছে</string>
     <string name="lossless_verify_unreachable">যাচাই পরিষেবা পাওয়া যাচ্ছে না</string>
-    <string name="lossless_verify_expired_notice">%1$s যাচাইয়ের মেয়াদ শেষ। লসলেস চালিয়ে যেতে সোর্সে আবার চালু করুন।</string>
+    <string name="lossless_verify_expired_notice">%1$s আবার যাচাই করতে হবে। লসলেস চালিয়ে যেতে সোর্সে আবার চালু করুন।</string>
     <string name="lossless_verify_expired">যাচাইয়ের মেয়াদ শেষ · আবার চালু করুন</string>
     <string name="lossless_verified_until">যাচাই করা হয়েছে · %1$s পর্যন্ত</string>
     <string name="best_part_description">সেরা অংশে যান</string>
@@ -1213,7 +1217,7 @@
     <string name="history_removed">ইতিহাস থেকে সরানো হয়েছে</string>
     <string name="history_remove_failed">ইতিহাস থেকে সরানো যায়নি</string>
     <string name="lock_screen_art_transition">আর্টওয়ার্ক ট্রানজিশন</string>
-    <string name="lock_screen_art_transition_subtitle">Automix গান মেশানোর সময় কভার পরের গানের কভারে মিশে যায়।</string>
+    <string name="lock_screen_art_transition_subtitle">অটোমিক্স গান মেশানোর সময় কভার পরের গানের কভারে মিশে যায়।</string>
     <string name="all_cache_cleared">সব ক্যাশ মুছে ফেলা হয়েছে</string>
     <string name="lossless_expiring_title">%1$s সেশন শীঘ্রই শেষ হবে</string>
     <string name="lossless_expiring_body">%1$d মিনিটে শেষ হবে। নবায়ন করতে ট্যাপ করুন।</string>
@@ -1248,4 +1252,37 @@
     <string name="crop_photo">ছবি ক্রপ করুন</string>
     <string name="add_songs">গান যোগ করুন</string>
     <string name="search_for_songs">গান খুঁজুন</string>
+    <string name="tile_playback">চালান বা থামান</string>
+    <string name="tile_playing">চলছে</string>
+    <string name="tile_paused">থামানো</string>
+    <!-- Laya Connect -->
+    <string name="connect_setting_subtitle">এই ফোন এবং আপনার কম্পিউটারের Laya-র মধ্যে প্লেব্যাক হস্তান্তর করুন। একই Wi-Fi নেটওয়ার্কের ডিভাইস এই ফোন খুঁজে পেতে পারে; পেয়ারিং-এর জন্য এখানে আপনার অনুমোদন লাগবে।</string>
+    <string name="connect_turn_on">Laya Connect চালু করুন</string>
+    <string name="connect_choose_device">অন্য ডিভাইসে চালান</string>
+    <string name="connect_this_device">এই ফোন</string>
+    <string name="connect_playing_here">এখানে চলছে</string>
+    <string name="connect_bring_here">%1$s থেকে প্লেব্যাক এখানে আনতে ট্যাপ করুন</string>
+    <string name="connect_start_failed">এই নেটওয়ার্কে Laya Connect চালু করা যায়নি।</string>
+    <string name="connect_searching">এই নেটওয়ার্কে Laya খোঁজা হচ্ছে…</string>
+    <string name="connect_offline">এই নেটওয়ার্কে নেই</string>
+    <string name="connect_paused">বিরতি · %1$s</string>
+    <string name="connect_tap_to_play">সেখানে চালাতে ট্যাপ করুন</string>
+    <string name="connect_tap_to_pair">পেয়ার করতে ট্যাপ করুন</string>
+    <string name="connect_forget">ভুলে যান</string>
+    <string name="connect_pair_incoming">%1$s সংযোগ করতে চায়</string>
+    <string name="connect_pair_outgoing">%1$s-এর সাথে পেয়ার করা হচ্ছে</string>
+    <string name="connect_pair_incoming_hint">অন্য ডিভাইসে একই কোড দেখাচ্ছে কিনা দেখে নিন, তারপর গ্রহণ করুন।</string>
+    <string name="connect_pair_outgoing_hint">%1$s-এ একই কোড দেখাচ্ছে কিনা দেখে সেখানে গ্রহণ করুন।</string>
+    <string name="connect_accept">গ্রহণ করুন</string>
+    <string name="connect_decline">প্রত্যাখ্যান করুন</string>
+    <string name="connect_moved_to">%1$s-এ চলছে</string>
+    <string name="connect_moved_here">%1$s থেকে আনা হয়েছে</string>
+    <string name="connect_reason_busy">অন্য ডিভাইসটি আরেকটি হস্তান্তরে ব্যস্ত।</string>
+    <string name="connect_reason_declined">পেয়ারিং প্রত্যাখ্যান করা হয়েছে।</string>
+    <string name="connect_reason_timeout">অন্য ডিভাইসটি সময়মতো সাড়া দেয়নি।</string>
+    <string name="connect_reason_nothing">কিছুই চলছে না।</string>
+    <string name="connect_reason_local">এই ডিভাইসের ফাইল অন্য কোথাও চালানো যায় না।</string>
+    <string name="connect_reason_party">একসাথে শোনার সময় উপলব্ধ নয়।</string>
+    <string name="connect_reason_version">দুটি ডিভাইসেই Laya আপডেট করুন।</string>
+    <string name="connect_reason_unavailable">অন্য ডিভাইসে পৌঁছানো যায়নি।</string>
 </resources>
