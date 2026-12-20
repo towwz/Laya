@@ -762,15 +762,31 @@ internal object DesktopAddonSource {
         refreshPolicy(config)
         val tier = tierFor(quality)
         val stereoOnly = picked && song.sourceQuality != null && song.sourceQuality != DesktopModuleSource.DOLBY
-        if (config.isMuzo) {
+        // A Muzo link saved from an earlier lookup plays without spending another credit.
+        val saved = if (config.isMuzo) {
+            DesktopMuzoLinks.shared.get(
+                reference.trackId,
+                DesktopMuzoLinks.neededFor(song.durationText.durationSeconds().toInt()),
+            )
+        } else {
+            null
+        }
+        if (config.isMuzo && saved == null) {
             when (val direct = muzoDirect(config, song, reference.trackId, tier)) {
                 is MuzoDirect.Served -> return@runCatching direct.stream
                 MuzoDirect.Missing -> return@runCatching null
                 MuzoDirect.Refused -> Unit // the credit-costing lookup below
             }
         }
-        val outcome = client(config).stream(reference.trackId, tier, stereoOnly)
+        val outcome = if (saved != null) {
+            Result.success(DesktopAddonStream(url = saved.first(), urls = saved, format = "flac", quality = "lossless_24bit"))
+        } else {
+            client(config).stream(reference.trackId, tier, stereoOnly)
+        }
         val answer = outcome.getOrNull()
+        if (config.isMuzo && saved == null && answer != null) {
+            DesktopMuzoLinks.shared.put(reference.trackId, listOf(answer.url) + answer.urls)
+        }
         if (answer == null) {
             // A 404 is the addon saying it does not hold this one, which is a miss, not a fault.
             val failure = outcome.exceptionOrNull()
@@ -795,6 +811,11 @@ internal object DesktopAddonSource {
         if (stream == null || config.apiKey.isBlank()) return@runCatching stream
         val hosts = (listOf(url) + answer.urls).filter { it.isNotBlank() }.distinct()
         val (served, info) = client(config).firstFlac(hosts, stream.headers) ?: run {
+            if (saved != null) {
+                // Revoked before its stated expiry: drop it and look the track up afresh.
+                DesktopMuzoLinks.shared.forget(reference.trackId)
+                return@runCatching stream(config, song, quality, picked).getOrThrow()
+            }
             DesktopTrackLog.log("${config.displayName}: none of ${hosts.size} host(s) answered with a FLAC header for ${reference.trackId}")
             return@runCatching null
         }
@@ -808,6 +829,7 @@ internal object DesktopAddonSource {
         // Size over length, as the phone measures it; FLAC states no bitrate of its own.
         val kbps = bytes?.takeIf { actual > 0 }?.let { (it * 8 / actual / 1000).toInt() }
         com.music.laya.data.sources.StreamMirrors.remember(served, hosts - served)
+        if (saved != null) DesktopTrackLog.log("${config.displayName}: ${reference.trackId} from a saved link, no credit used")
         stream.copy(url = served, durationSec = actual, format = stream.format.copy(kbps = stream.format.kbps ?: kbps))
     }
 
