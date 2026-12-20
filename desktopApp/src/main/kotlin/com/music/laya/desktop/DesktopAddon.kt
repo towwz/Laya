@@ -636,6 +636,8 @@ internal object DesktopAddonSource {
 
     /** Picks up a changed `allowDownloads` from the manifest — the client's cached copy, which the request reads anyway. */
     private suspend fun refreshPolicy(config: DesktopSourceConfig) {
+        // A keyed addon publishes no manifest, and Muzo bills the failed call: one credit a track.
+        if (config.apiKey.isNotBlank()) return
         client(config).manifest().getOrNull()?.let { record(config, it) }
     }
 
@@ -681,7 +683,7 @@ internal object DesktopAddonSource {
 
     /** The addon's own name, for a source row the user never named themselves. */
     suspend fun manifestName(config: DesktopSourceConfig): String? =
-        client(config).manifest().getOrNull()?.displayName?.takeIf { it.isNotBlank() }
+        if (config.apiKey.isNotBlank()) null else client(config).manifest().getOrNull()?.displayName?.takeIf { it.isNotBlank() }
 
     suspend fun search(
         config: DesktopSourceConfig,
