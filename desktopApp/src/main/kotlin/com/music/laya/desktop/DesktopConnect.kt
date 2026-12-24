@@ -22,8 +22,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
@@ -80,7 +83,9 @@ internal object DesktopConnect {
         override val changes: Flow<Unit> = MutableStateFlow(0).let { ticks ->
             scope.launch {
                 // Re-subscribe whenever the window attaches a new player.
-                attachedPlayers.collect { attached -> attached?.changes?.collect { ticks.value++ } }
+                // collectLatest: a player's changes never end, so a plain collect would stay on the first one, never see a
+                // later window's player, and keep the first one (and its engine) alive.
+                attachedPlayers.collectLatest { attached -> attached?.changes?.collect { ticks.value++ } }
             }
             ticks.map { }
         }
@@ -110,38 +115,55 @@ internal object DesktopConnect {
         if (on) startNode() else stopNode()
     }
 
+    /** Whether Connect should be running; [startNode] and [stopNode] act on it in order, off the window's thread. */
+    @Volatile private var wanted = false
+    private val lifecycle = Mutex()
+
     private fun startNode() {
-        if (node != null) return
-        val created = ConnectNode(
-            store = store,
-            discovery = DesktopConnectDiscovery(),
-            player = player,
-            deviceName = deviceName(),
-            platform = ConnectPlatform.DESKTOP,
-        )
-        node = created
-        mirror = scope.launch {
-            var lastNotice: Long? = null
-            created.state.collect { s ->
-                _state.value = s
-                val notice = s.notice
-                if (notice != null && notice.seq != lastNotice) {
-                    lastNotice = notice.seq
-                    DesktopPlayerHost.showMessage(noticeText(notice))
+        wanted = true
+        scope.launch {
+            lifecycle.withLock {
+                if (!wanted || node != null) return@withLock
+                // Off the window's thread: the computer's name can take seconds to look up on macOS.
+                val name = withContext(Dispatchers.IO) { deviceName() }
+                if (!wanted) return@withLock
+                val created = ConnectNode(
+                    store = store,
+                    discovery = DesktopConnectDiscovery(),
+                    player = player,
+                    deviceName = name,
+                    platform = ConnectPlatform.DESKTOP,
+                )
+                node = created
+                mirror = scope.launch {
+                    var lastNotice: Long? = null
+                    created.state.collect { s ->
+                        _state.value = s
+                        val notice = s.notice
+                        if (notice != null && notice.seq != lastNotice) {
+                            lastNotice = notice.seq
+                            DesktopPlayerHost.showMessage(noticeText(notice))
+                        }
+                    }
                 }
+                created.start()
             }
         }
-        created.start()
     }
 
     private fun stopNode() {
-        val old = node ?: return
-        node = null
-        mirror?.cancel()
-        mirror = null
-        // Closing sockets and unregistering mDNS can block for a moment.
-        scope.launch(Dispatchers.IO) { old.stop() }
-        _state.value = ConnectState()
+        wanted = false
+        scope.launch {
+            lifecycle.withLock {
+                val old = node ?: return@withLock
+                node = null
+                mirror?.cancel()
+                mirror = null
+                _state.value = ConnectState()
+                // Closing sockets and unregistering mDNS can block for a moment.
+                withContext(Dispatchers.IO) { old.stop() }
+            }
+        }
     }
 
     // ---- actions, for the picker ----
@@ -157,9 +179,23 @@ internal object DesktopConnect {
 
     private fun deviceName(): String {
         val host = System.getenv("COMPUTERNAME")
+            ?: macComputerName()
             ?: runCatching { InetAddress.getLocalHost().hostName }.getOrNull()
             ?: ""
         return if (host.isBlank()) "Laya" else "Laya on $host"
+    }
+
+    /** The name macOS shows for this Mac (Sharing settings), without a network lookup. */
+    private fun macComputerName(): String? {
+        if (!DesktopPlatform.isMac) return null
+        return runCatching {
+            val process = ProcessBuilder("/usr/sbin/scutil", "--get", "ComputerName").redirectErrorStream(true).start()
+            if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                return null
+            }
+            process.inputStream.bufferedReader().readText().trim().takeIf { process.exitValue() == 0 && it.isNotBlank() }
+        }.getOrNull()
     }
 
     /** The setting's description: what turning it on does, and the firewall prompt on Windows. */

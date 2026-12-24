@@ -263,7 +263,9 @@ object InnerTubeXResolver {
     ): Extracted? {
         if (uploaded) Innertube.ensureSessionScope()
         syncPlaybackSession()
-        val canPremium = !requireM4a && maxKbps > LOW_KBPS
+        // Premium's rung is ~256kbps: under a lower ceiling (Standard downloads, a capped connection) the answer
+        // would be refused as over it and the ask spent, so Premium is only claimed where it can be kept.
+        val canPremium = !requireM4a && maxKbps >= PREMIUM_KBPS
         val askPremium = canPremium && (premium || YouTubePremium.on)
         val stream = ask(
             videoId, uploaded, excludedFor(videoId) + skipClients,
@@ -448,6 +450,9 @@ object InnerTubeXResolver {
     private const val PLAYER_CONFIG_URL =
         "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json"
     private const val LOW_KBPS = 64
+
+    /** Premium's rung: Opus ~256kbps (itag 774) or AAC 256 (141). */
+    private const val PREMIUM_KBPS = 256
 
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64

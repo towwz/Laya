@@ -118,7 +118,7 @@ object SourceRegistry {
         val stored = host.storedSources?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = host.jioSaavnOptInDone
         val orderUnified = host.sourceOrderUnified
-        val seeded = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
+        val seeded = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone, migrateQobuzFirst = !orderUnified)
             .filter { host.supports(it.kind) }
             .let { if (orderUnified) it else unifiedOrder(it) }
         val after = seedNightly(seeded, host.nightlyUrl, host.nightlyToken, host.nightlyUserAgent)
@@ -153,6 +153,8 @@ object SourceRegistry {
     fun sourcesForInit(
         stored: List<SourceConfig>,
         forceJioSaavnOff: Boolean,
+        /** False once the order is the listener's: see [SourcesHost.sourceOrderUnified]. */
+        migrateQobuzFirst: Boolean = true,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so a build adding a new
         // built-in kind picks it up for existing installs too. SourceConfig's
@@ -173,7 +175,9 @@ object SourceRegistry {
                 }
             }
 
-        // Migration: ensure Qobuz is stored before Tidal so playback tries it first.
+        // Migration: ensure Qobuz is stored before Tidal so playback tries it first. Once: after that the order is
+        // the listener's to set ([reorderAddons]), and running this every launch put Tidal back behind Qobuz.
+        if (!migrateQobuzFirst) return mapped
         val tidalIdx = mapped.indexOfFirst { it.kind == SourceKind.TIDAL }
         val qobuzIdx = mapped.indexOfFirst { it.kind == SourceKind.QOBUZ }
         return if (tidalIdx >= 0 && qobuzIdx > tidalIdx) {

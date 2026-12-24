@@ -16,7 +16,7 @@ class DesktopNetworkLanTest {
 
     @Test
     fun publicAddressesAndNamesAreNot() {
-        listOf("8.8.8.8", "172.32.0.1", "2606:4700::1111", "tidal.com", "192.168.0.12.example.com", "", null).forEach {
+        listOf("8.8.8.8", "172.32.0.1", "300.1.2.3", "1.2.3", "192.168.0.012a", "2606:4700::1111", "tidal.com", "192.168.0.12.example.com", "", null).forEach {
             assertFalse(DesktopNetwork.isLanAddress(it), it.toString())
         }
     }

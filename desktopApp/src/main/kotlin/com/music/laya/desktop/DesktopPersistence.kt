@@ -121,9 +121,13 @@ class DesktopPersistence {
         } else {
             legacy
         }
-        val stored = raw?.let {
+        val decoded = raw?.let {
             runCatching { sourceJson.decodeFromString<List<DesktopSourceConfig>>(it) }.getOrNull()
         }
+        // macOS keeps the keys out of the preferences file (see [saveSourceConfigs]); a list written before that
+        // still carries them in the clear, and is saved again below so they move.
+        val keysInClear = DesktopPlatform.isMac && decoded.orEmpty().any { it.apiKey.isNotBlank() }
+        val stored = decoded?.let(::withMacSourceKeys)
         // Something is stored and could not be read.
         if ((raw != null || protected != null) && stored == null) {
             DesktopTrackLog.log("stored sources could not be read; leaving them untouched")
@@ -177,7 +181,7 @@ class DesktopPersistence {
         val normalized = withBuiltIns.map {
             if (it.kind == DesktopSourceKind.YOUTUBE && !it.enabled) it.copy(enabled = true) else it
         }.inSourceOrder()
-        if (stored == null || normalized != stored || (DesktopPlatform.isWindows && protected == null)) {
+        if (stored == null || normalized != stored || (DesktopPlatform.isWindows && protected == null) || keysInClear) {
             saveSourceConfigs(normalized)
             if (DesktopPlatform.isWindows && stored == null) {
                 DesktopPreferenceChunks.remove(preferences, KEY_MODULE_INDEX_URL)
@@ -204,9 +208,54 @@ class DesktopPersistence {
                 Base64.getEncoder().encodeToString(sealed),
             )
             DesktopPreferenceChunks.remove(preferences, KEY_SOURCE_CONFIGS)
+        } else if (DesktopPlatform.isMac) {
+            DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS, sourceJson.encodeToString(withoutMacSourceKeys(normalized)))
         } else {
             DesktopPreferenceChunks.write(preferences, KEY_SOURCE_CONFIGS, raw)
         }
+    }
+
+    /**
+     * On macOS the sources' API keys (Muzo's, an addon's) live in the keychain, as the WireGuard profile does,
+     * and the preferences plist, which any program the user runs and every backup can read, holds the list
+     * without them. The keychain is only asked once a key has been saved there, so a listener with no keys is
+     * never shown its prompt. If the keychain refuses, the keys stay in the list rather than being lost.
+     */
+    private fun withoutMacSourceKeys(configs: List<DesktopSourceConfig>): List<DesktopSourceConfig> {
+        val keys = configs.filter { it.apiKey.isNotBlank() }.associate { it.id to it.apiKey }
+        val hadKeys = preferences.getBoolean(KEY_SOURCE_KEYS_IN_KEYCHAIN, false)
+        if (keys.isEmpty()) {
+            if (hadKeys) {
+                DesktopKeychain.delete(sourceKeysAccount())
+                preferences.putBoolean(KEY_SOURCE_KEYS_IN_KEYCHAIN, false)
+            }
+            return configs
+        }
+        val saved = DesktopKeychain.write(sourceKeysAccount(), sourceJson.encodeToString(keys).toByteArray(StandardCharsets.UTF_8))
+        if (!saved) {
+            DesktopTrackLog.log("the keychain refused the source keys; keeping them in the preferences")
+            return configs
+        }
+        preferences.putBoolean(KEY_SOURCE_KEYS_IN_KEYCHAIN, true)
+        return configs.map { if (it.apiKey.isBlank()) it else it.copy(apiKey = "") }
+    }
+
+    /** One keychain item per preferences node, so a `gradlew run` (its own node) never touches the installed app's. */
+    private fun sourceKeysAccount() = "source-keys:" + preferences.absolutePath()
+
+    /** Puts the keychain's keys back into a list read from the preferences; see [withoutMacSourceKeys]. */
+    private fun withMacSourceKeys(configs: List<DesktopSourceConfig>): List<DesktopSourceConfig> {
+        if (!DesktopPlatform.isMac || !preferences.getBoolean(KEY_SOURCE_KEYS_IN_KEYCHAIN, false)) return configs
+        val bytes = DesktopKeychain.read(sourceKeysAccount()) ?: run {
+            DesktopTrackLog.log("the keychain did not give back the source keys")
+            return configs
+        }
+        val keys = try {
+            runCatching { sourceJson.decodeFromString<Map<String, String>>(bytes.toString(StandardCharsets.UTF_8)) }.getOrNull()
+        } finally {
+            bytes.fill(0)
+        } ?: return configs
+        return configs.map { config -> keys[config.id]?.takeIf { config.apiKey.isBlank() }?.let { config.copy(apiKey = it) } ?: config }
     }
 
     /** The stream ceiling in force. */
@@ -336,6 +385,7 @@ class DesktopPersistence {
         const val BUILD_STREAM_ID = NIGHTLY_SOURCE_ID
         const val NIGHTLY_LABEL = "HiRes-Nightly"
         const val KEY_SOURCE_CONFIGS_PROTECTED = "source_configs_dpapi_v1"
+        private const val KEY_SOURCE_KEYS_IN_KEYCHAIN = "source_keys_in_keychain"
         const val MAX_HISTORY = 100
         const val MAX_QUEUE = 200
         const val DELIMITER = "|"

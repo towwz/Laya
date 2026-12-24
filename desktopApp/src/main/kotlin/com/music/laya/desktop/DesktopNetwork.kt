@@ -167,15 +167,26 @@ object DesktopNetwork {
      */
     fun isLanAddress(host: String?): Boolean {
         val h = host?.trim()?.removePrefix("[")?.removeSuffix("]") ?: return false
-        val literal = IPV4_LITERAL.matches(h) || (h.contains(':') && IPV6_LITERAL.matches(h))
-        if (!literal) return false
-        val address = runCatching { java.net.InetAddress.getByName(h) }.getOrNull() ?: return false
+        val address = ipv4Literal(h) ?: if (h.contains(':')) {
+            // Bracketed, the JDK reads it as an IPv6 literal or refuses it; it never turns to DNS.
+            runCatching { java.net.InetAddress.getByName("[$h]") }.getOrNull()
+        } else {
+            null
+        } ?: return false
         return address.isSiteLocalAddress || address.isLinkLocalAddress ||
             (address is java.net.Inet6Address && (address.address[0].toInt() and 0xfe) == 0xfc)
     }
 
-    private val IPV4_LITERAL = Regex("""\d{1,3}(\.\d{1,3}){3}""")
-    private val IPV6_LITERAL = Regex("""[0-9a-fA-F:.%a-zA-Z0-9]+""")
+    /** A dotted-quad IPv4 literal, built from its bytes, or null: `300.1.2.3` is not one, and is not looked up. */
+    private fun ipv4Literal(h: String): java.net.InetAddress? {
+        val parts = h.split('.')
+        if (parts.size != 4) return null
+        val bytes = parts.map { part ->
+            if (part.isEmpty() || part.length > 3 || part.any { !it.isDigit() }) return null
+            part.toInt().takeIf { it in 0..255 }?.toByte() ?: return null
+        }
+        return java.net.InetAddress.getByAddress(bytes.toByteArray())
+    }
 
     private fun loopback(port: Int): SocketAddress = InetSocketAddress.createUnresolved("127.0.0.1", port)
 
