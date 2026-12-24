@@ -44,7 +44,9 @@ buildscript {
 extra["layaVersionCode"] = 41
 // The fork's builds: the original release they are based on, then the fork's own count (1.10.1.1,
 // 1.10.1.2, ...). Release tags follow it: win-v1.10.1.1.
-extra["layaVersionName"] = "1.10.1.1"
+// A Windows beta takes the next count with a suffix (1.10.1.2-beta1) and uses that count up: the MSI
+// drops the suffix, so a final 1.10.1.2 would not install over it. What follows it is 1.10.1.3.
+extra["layaVersionName"] = "1.10.1.2-beta1"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
