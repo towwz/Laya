@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -414,16 +415,6 @@ internal class DesktopAddonClient(rawBaseUrl: String, userAgent: String = "", ap
      * Seconds of audio in the FLAC at [url] (from its STREAMINFO block) and the file's total size
      * (from `Content-Range`, null if unstated); null when it isn't a FLAC.
      */
-    /** The status a one-byte GET of [url] gets, or 0 when nothing answered. */
-    suspend fun statusOf(url: String, headers: Map<String, String>): Int = runCatching {
-        withContext(Dispatchers.IO) {
-            http.get(url) {
-                headers.forEach { (name, value) -> header(name, value) }
-                header("Range", "bytes=0-0")
-            }.status.value
-        }
-    }.getOrDefault(0)
-
     suspend fun flacInfo(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, Long?>? = runCatching {
         val response = withContext(Dispatchers.IO) {
             http.get(url) {
@@ -443,6 +434,11 @@ internal class DesktopAddonClient(rawBaseUrl: String, userAgent: String = "", ap
     suspend fun firstFlac(urls: List<String>, headers: Map<String, String> = emptyMap()): Pair<String, Pair<Int, Long?>>? {
         for (url in urls) flacInfo(url, headers)?.let { return url to it }
         return null
+    }
+
+    /** A GET sent for its effect: nobody waits for the answer, and it carries no key. */
+    fun send(url: String) {
+        calls.launch { runCatching { http.get(url) { header("User-Agent", userAgent) } } }
     }
 
     /**
@@ -762,31 +758,23 @@ internal object DesktopAddonSource {
         refreshPolicy(config)
         val tier = tierFor(quality)
         val stereoOnly = picked && song.sourceQuality != null && song.sourceQuality != DesktopModuleSource.DOLBY
-        // A Muzo link saved from an earlier lookup plays without spending another credit.
-        val saved = if (config.isMuzo) {
-            DesktopMuzoLinks.shared.get(
-                reference.trackId,
-                DesktopMuzoLinks.neededFor(song.durationText.durationSeconds().toInt()),
-            )
-        } else {
-            null
-        }
-        if (config.isMuzo && saved == null) {
-            when (val direct = muzoDirect(config, song, reference.trackId, tier)) {
-                is MuzoDirect.Served -> return@runCatching direct.stream
-                MuzoDirect.Missing -> return@runCatching null
-                MuzoDirect.Refused -> Unit // the credit-costing lookup below
+        if (config.isMuzo) {
+            val needed = DesktopMuzoLinks.neededFor(song.durationText.durationSeconds().toInt())
+            muzoLinks().get(reference.trackId, needed)?.let { urls ->
+                val answer = DesktopAddonStream(url = urls.first(), urls = urls, format = "flac", quality = "lossless_24bit")
+                val opened = openable(config, urls.first(), answer, reference.trackId, tier)
+                val found = opened?.let { client(config).firstFlac(urls, it.headers) }
+                if (opened != null && found != null) {
+                    DesktopTrackLog.log("${config.displayName}: ${reference.trackId} from a saved link, no credit used")
+                    return@runCatching sameCut(config, song, reference.trackId, opened, urls, found)
+                }
+                // Revoked early, or this PC is offline: the lookup below tells which. The link stays
+                // until that answers, and the answer that minted it must not be handed back again.
+                client(config).clearCompletedTrackCalls()
             }
         }
-        val outcome = if (saved != null) {
-            Result.success(DesktopAddonStream(url = saved.first(), urls = saved, format = "flac", quality = "lossless_24bit"))
-        } else {
-            client(config).stream(reference.trackId, tier, stereoOnly)
-        }
+        val outcome = client(config).stream(reference.trackId, tier, stereoOnly)
         val answer = outcome.getOrNull()
-        if (config.isMuzo && saved == null && answer != null) {
-            DesktopMuzoLinks.shared.put(reference.trackId, listOf(answer.url) + answer.urls)
-        }
         if (answer == null) {
             // A 404 is the addon saying it does not hold this one, which is a miss, not a fault.
             val failure = outcome.exceptionOrNull()
@@ -795,6 +783,9 @@ internal object DesktopAddonSource {
                     "${config.displayName}: stream failed for ${reference.trackId} — " +
                         "${failure?.javaClass?.simpleName}: ${redact(failure?.message)}",
                 )
+            } else if (config.isMuzo) {
+                DesktopTrackLog.log("${config.displayName}: no FLAC for ${reference.trackId} yet; asked Muzo to add it")
+                client(config).send(muzoAddUrl(config, reference.trackId))
             }
             return@runCatching fromRow(config, reference.trackId, tier)
         }
@@ -810,85 +801,47 @@ internal object DesktopAddonSource {
         val stream = openable(config, url, answer, reference.trackId, tier)
         if (stream == null || config.apiKey.isBlank()) return@runCatching stream
         val hosts = (listOf(url) + answer.urls).filter { it.isNotBlank() }.distinct()
-        val (served, info) = client(config).firstFlac(hosts, stream.headers) ?: run {
-            if (saved != null) {
-                // Revoked before its stated expiry: drop it and look the track up afresh.
-                DesktopMuzoLinks.shared.forget(reference.trackId)
-                return@runCatching stream(config, song, quality, picked).getOrThrow()
-            }
+        val found = client(config).firstFlac(hosts, stream.headers)
+        if (found == null) {
+            if (config.isMuzo) muzoLinks().forget(reference.trackId)
             DesktopTrackLog.log("${config.displayName}: none of ${hosts.size} host(s) answered with a FLAC header for ${reference.trackId}")
             return@runCatching null
         }
+        // Saved only once a host has served it, and before the length check: a different cut is
+        // still a different cut next time, and should not cost another credit to find out.
+        if (config.isMuzo) muzoLinks().put(reference.trackId, hosts)
+        sameCut(config, song, reference.trackId, stream, hosts, found)
+    }
+
+    /** [stream] on the host that answered, or null when what it serves is another cut of [song]. */
+    private fun sameCut(
+        config: DesktopSourceConfig,
+        song: Song,
+        trackId: String,
+        stream: DesktopStream,
+        hosts: List<String>,
+        found: Pair<String, Pair<Int, Long?>>,
+    ): DesktopStream? {
+        val (served, info) = found
         val (actual, bytes) = info
-        val expected = song.durationText.durationSeconds().toInt()
-        if (expected > 0 && kotlin.math.abs(actual - expected) > KEYED_DRIFT_SEC) {
-            DesktopTrackLog.log("${config.displayName}: ${reference.trackId} is ${actual}s against ${expected}s — a different cut; skipping it")
-            com.music.laya.data.NerdStats.noteDurationMiss(reference.trackId, config.displayName, actual, expected)
-            return@runCatching null
-        }
-        // Size over length, as the phone measures it; FLAC states no bitrate of its own.
-        val kbps = bytes?.takeIf { actual > 0 }?.let { (it * 8 / actual / 1000).toInt() }
-        com.music.laya.data.sources.StreamMirrors.remember(served, hosts - served)
-        if (saved != null) DesktopTrackLog.log("${config.displayName}: ${reference.trackId} from a saved link, no credit used")
-        stream.copy(url = served, durationSec = actual, format = stream.format.copy(kbps = stream.format.kbps ?: kbps))
-    }
-
-    private sealed interface MuzoDirect {
-        class Served(val stream: DesktopStream) : MuzoDirect
-        /** The CDN does not hold it (or holds another cut): the paid lookup would say the same. */
-        data object Missing : MuzoDirect
-        /** The CDN would not take the key: only the paid lookup's signed URL will do. */
-        data object Refused : MuzoDirect
-    }
-
-    /** Set once the CDN refuses the key, so later tracks go straight to the lookup. */
-    @Volatile
-    private var muzoCdnRefused = false
-
-    /**
-     * Muzo's FLAC straight from its CDN, on the listener's own key as the bearer token. The CDN's
-     * bytes are free; only the `/stream/lossless` lookup costs a credit, and all it adds is this
-     * same address. A track the CDN lacks is queued for ingest through the free `/stream/add`.
-     */
-    private suspend fun muzoDirect(config: DesktopSourceConfig, song: Song, trackId: String, tier: String): MuzoDirect {
-        if (muzoCdnRefused) return MuzoDirect.Refused
-        val client = client(config)
-        val url = "$MUZO_CDN/muzo/cdn/flac/lossless/$trackId"
-        val headers = mapOf("User-Agent" to client.userAgent, "Authorization" to "Bearer ${config.apiKey.trim()}")
-        val code = client.statusOf(url, headers)
-        when {
-            code == 401 || code == 403 -> {
-                muzoCdnRefused = true
-                DesktopTrackLog.log("${config.displayName}: the CDN refused the key (HTTP $code); looking tracks up through the API from now on")
-                return MuzoDirect.Refused
-            }
-            code == 404 -> {
-                DesktopTrackLog.log("${config.displayName}: no FLAC for $trackId yet; queued it for Muzo's catalogue")
-                client.statusOf("$MUZO_ADD_URL?id=$trackId", emptyMap())
-                return MuzoDirect.Missing
-            }
-            code !in 200..299 -> return MuzoDirect.Refused
-        }
-        val (actual, bytes) = client.flacInfo(url, headers) ?: return MuzoDirect.Refused
         val expected = song.durationText.durationSeconds().toInt()
         if (expected > 0 && kotlin.math.abs(actual - expected) > KEYED_DRIFT_SEC) {
             DesktopTrackLog.log("${config.displayName}: $trackId is ${actual}s against ${expected}s — a different cut; skipping it")
             com.music.laya.data.NerdStats.noteDurationMiss(trackId, config.displayName, actual, expected)
-            return MuzoDirect.Missing
+            return null
         }
+        // Size over length, as the phone measures it; FLAC states no bitrate of its own.
         val kbps = bytes?.takeIf { actual > 0 }?.let { (it * 8 / actual / 1000).toInt() }
-        val answer = DesktopAddonStream(url = url, format = "flac", quality = "lossless")
-        DesktopTrackLog.log("${config.displayName}: $trackId straight from the CDN, no credit used")
-        return MuzoDirect.Served(
-            DesktopStream(
-                url = url,
-                format = formatOf(answer, url, tier).let { it.copy(kbps = it.kbps ?: kbps) },
-                headers = headers,
-                sourceId = config.id,
-                durationSec = actual,
-            ),
-        )
+        com.music.laya.data.sources.StreamMirrors.remember(served, hosts - served)
+        return stream.copy(url = served, durationSec = actual, format = stream.format.copy(kbps = stream.format.kbps ?: kbps))
     }
+
+    /** Where Muzo's signed links are kept. Replaced in tests, so they never touch the real file. */
+    internal var muzoLinks: () -> DesktopMuzoLinks = { DesktopMuzoLinks.shared }
+
+    /** Muzo's open ingest queue, beside its lookup endpoint: no key, no credit. */
+    private fun muzoAddUrl(config: DesktopSourceConfig, trackId: String): String =
+        "${config.baseUrl.trimEnd('/').substringBeforeLast('/')}/add?id=$trackId"
 
     /** The stream the search row carried, when the `/stream` call had nothing. */
     private fun fromRow(config: DesktopSourceConfig, trackId: String, tier: String): DesktopStream? {
